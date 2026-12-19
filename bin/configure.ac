@@ -6,6 +6,7 @@ AM_INIT_AUTOMAKE
 
 dnl Checks for programs.
 AC_PROG_CC
+OCCAM_C_DIALECT
 AC_CHECK_PROGS(SED, gnused gsed sed)
 
 dnl Checks for target tools.
@@ -30,6 +31,23 @@ AC_SUBST(KROC_TARGET_CPU)
 
 dnl check for the dynamic linker (just so we can report it in Razor really)
 AC_CHECK_TOOL(LD,ld)
+
+dnl WebAssembly programs are run by node (razor-wasm-run) and packed into
+dnl pages by it (razor --html); they can be built without, which the
+dnl top-level configure says when it is so.
+AC_ARG_VAR([NODE], [node, to run WebAssembly programs with (wasm32 targets)])
+case "$target_cpu" in
+  wasm32)
+    AC_PATH_PROG([NODE], [node], [no])
+    # The driver for this target compiles and links with TARGET_CC (a C
+    # file given to it is compiled for the target), and nothing in this
+    # directory is compiled: the compiler of the build machine has no use
+    # in the script, so it is kept out of it, together with the options
+    # that configure gave it.
+    CC=:
+    ;;
+esac
+AM_CONDITIONAL([OCCAM_TARGET_WASM], [test "x$target_cpu" = xwasm32])
 
 AC_ARG_ENABLE([user-install], AS_HELP_STRING([--enable-user-install], [install configuration file(s) as dotfiles]), [enable_user_install=$enableval], [enable_user_install=no])
 
@@ -116,6 +134,7 @@ KROC_ARCHLIBDIR="$libdir"
 KROC_ARCHINCDIR="$includedir/razor"
 KROC_MANDIR="$mandir"
 KROC_KROCDIR="$datadir/razor"
+KROC_WASMDIR="$datadir/razor/wasm"
 KROC_CONFIGDIR="$sysconfdir/razor"
 KROC_EXAMPLESDIR="$libdir/razor/${KROC_TARGET_PREFIX}examples"
 TVM_ARCHINCDIR="$includedir/tvm"
@@ -130,6 +149,7 @@ AC_SUBST(KROC_ARCHLIBDIR)
 AC_SUBST(KROC_ARCHINCDIR)
 AC_SUBST(KROC_MANDIR)
 AC_SUBST(KROC_KROCDIR)
+AC_SUBST(KROC_WASMDIR)
 AC_SUBST(KROC_CONFIGDIR)
 AC_SUBST(KROC_EXAMPLESDIR)
 AC_SUBST(TVM_ARCHINCDIR)

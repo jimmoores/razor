@@ -1,0 +1,7 @@
+# timer-alt-past (timer.c)
+args: timer-alt-past
+status: 0
+stdout:
+| talt: timeout; its time has come: yes
+| main: the channel word is 0
+| host: has not slept: yes

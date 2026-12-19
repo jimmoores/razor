@@ -1,0 +1,296 @@
+--
+--	order.occ -- the order in which processes run: after a pause, in a
+--	PRI ALT and an ALT whose guards are all ready, with priorities, in a
+--	PRI PAR, and how evenly processes that pause share the processor.
+--	The processes leave letters in a trace (marks.c), one line of it
+--	for each part.
+--
+--	The lines are those of a native program that runs with one
+--	scheduler thread (CCSP_RUNTIME_THREADS=1).
+--
+#INCLUDE "course.module"
+
+#PRAGMA EXTERNAL "PROC C.mark (VAL BYTE ch) = 0"
+#PRAGMA EXTERNAL "PROC C.marks ([]BYTE trace, INT len) = 0"
+
+--{{{  PROC pause (VAL INT us)
+PROC pause (VAL INT us)
+  TIMER tim:
+  INT t:
+  SEQ
+    tim ? t
+    tim ? AFTER t PLUS us
+:
+--}}}
+--{{{  PROC show (VAL []BYTE what, CHAN BYTE out!)
+PROC show (VAL []BYTE what, CHAN BYTE out!)
+  [200]BYTE trace:
+  INT len:
+  SEQ
+    C.marks (trace, len)
+    out.string (what, 0, out!)
+    out.string (": ", 0, out!)
+    out.string ([trace FOR len], 0, out!)
+    out.string ("*n", 0, out!)
+:
+--}}}
+--{{{  PROC turns (CHAN BYTE out!)
+--* Three processes that pause after each letter take turns.
+PROC turns (CHAN BYTE out!)
+  SEQ
+    PAR
+      SEQ i = 0 FOR 3
+        SEQ
+          C.mark ('A')
+          RESCHEDULE ()
+      SEQ i = 0 FOR 3
+        SEQ
+          C.mark ('B')
+          RESCHEDULE ()
+      SEQ i = 0 FOR 3
+        SEQ
+          C.mark ('C')
+          RESCHEDULE ()
+    show ("three processes that pause", out!)
+:
+--}}}
+--{{{  PROC alternatives (CHAN BYTE out!)
+--* Two senders, each with six messages, that are always waiting when
+-- the receiver chooses: four inputs with channel a first in a PRI ALT,
+-- four with b first, and the last four in a plain ALT.
+PROC alternatives (CHAN BYTE out!)
+  CHAN INT a, b:
+  SEQ
+    PAR
+      SEQ i = 0 FOR 6
+        a ! i
+      SEQ i = 0 FOR 6
+        b ! i
+      INT x:
+      SEQ
+        pause (10000)
+        SEQ i = 0 FOR 4
+          SEQ
+            RESCHEDULE ()
+            PRI ALT
+              a ? x
+                C.mark ('a')
+              b ? x
+                C.mark ('b')
+        C.mark (' ')
+        SEQ i = 0 FOR 4
+          SEQ
+            RESCHEDULE ()
+            PRI ALT
+              b ? x
+                C.mark ('b')
+              a ? x
+                C.mark ('a')
+        C.mark (' ')
+        SEQ i = 0 FOR 4
+          SEQ
+            RESCHEDULE ()
+            ALT
+              a ? x
+                C.mark ('a')
+              b ? x
+                C.mark ('b')
+    show ("PRI ALT a first, PRI ALT b first, ALT", out!)
+:
+--}}}
+--{{{  PROC guards (CHAN BYTE out!)
+--* A PRI ALT with a SKIP guard takes SKIP while its channel is not
+-- ready and the channel when it is; of a timer whose time has passed
+-- and a ready channel it takes the one that is written first.
+PROC guards (CHAN BYTE out!)
+  CHAN INT c:
+  SEQ
+    PAR
+      SEQ
+        pause (5000)
+        SEQ i = 0 FOR 3
+          c ! i
+      TIMER tim:
+      INT t, x:
+      SEQ
+        PRI ALT
+          c ? x
+            C.mark ('c')
+          TRUE & SKIP
+            C.mark ('s')
+        pause (10000)
+        PRI ALT
+          c ? x
+            C.mark ('c')
+          TRUE & SKIP
+            C.mark ('s')
+        pause (10000)
+        tim ? t
+        PRI ALT
+          tim ? AFTER t MINUS 1000
+            C.mark ('t')
+          c ? x
+            C.mark ('c')
+        pause (10000)
+        tim ? t
+        PRI ALT
+          c ? x
+            C.mark ('c')
+          tim ? AFTER t MINUS 1000
+            C.mark ('t')
+        c ? x
+    show ("PRI ALT with SKIP, then with a timer", out!)
+:
+--}}}
+--{{{  PROC priorities (CHAN BYTE out!)
+--* Processes with different priorities (a smaller number is more
+-- urgent): both ready, one woken by a message, one woken by a timer.
+PROC priorities (CHAN BYTE out!)
+  INT mine:
+  SEQ
+    GETPRI (mine)
+    --{{{  both ready: each pauses after every letter
+    PAR
+      SEQ
+        SETPRI (mine + 1)
+        SEQ i = 0 FOR 3
+          SEQ
+            C.mark ('l')
+            RESCHEDULE ()
+      SEQ
+        SETPRI (mine - 1)
+        SEQ i = 0 FOR 3
+          SEQ
+            C.mark ('h')
+            RESCHEDULE ()
+    SETPRI (mine)
+    show ("an urgent process (h) and one that is not (l), both ready", out!)
+    --}}}
+    --{{{  the urgent one is woken by a message of the other
+    CHAN INT c:
+    PAR
+      INT x:
+      SEQ
+        SETPRI (mine - 1)
+        c ? x
+        C.mark ('h')
+      SEQ
+        pause (10000)
+        C.mark ('1')
+        c ! 0
+        C.mark ('2')
+    SETPRI (mine)
+    show ("the urgent process is sent a message between 1 and 2", out!)
+    --}}}
+    --{{{  the urgent one is woken by its timer while the other computes, with pauses
+    PAR
+      TIMER tim:
+      INT t:
+      SEQ
+        SETPRI (mine - 1)
+        tim ? t
+        tim ? AFTER t PLUS 20000
+        C.mark ('h')
+      TIMER tim:
+      INT t0, t:
+      SEQ
+        tim ? t0
+        t := t0
+        WHILE (t MINUS t0) < 60000
+          SEQ
+            RESCHEDULE ()
+            tim ? t
+        C.mark ('l')
+    SETPRI (mine)
+    show ("a timer of 20 ms beside 60 ms of computing with pauses", out!)
+    --}}}
+    --{{{  the same without pauses: nothing takes the processor away
+    PAR
+      TIMER tim:
+      INT t:
+      SEQ
+        SETPRI (mine - 1)
+        tim ? t
+        tim ? AFTER t PLUS 20000
+        C.mark ('h')
+      TIMER tim:
+      INT t0, t:
+      SEQ
+        pause (1000)
+        tim ? t0
+        t := t0
+        WHILE (t MINUS t0) < 60000
+          tim ? t
+        C.mark ('l')
+    SETPRI (mine)
+    show ("a timer of 20 ms beside 60 ms of computing without", out!)
+    --}}}
+    --{{{  PRI PAR
+    PRI PAR
+      SEQ i = 0 FOR 3
+        SEQ
+          C.mark ('p')
+          RESCHEDULE ()
+      SEQ i = 0 FOR 3
+        SEQ
+          C.mark ('q')
+          RESCHEDULE ()
+    show ("PRI PAR of p and q, which pause", out!)
+    --}}}
+:
+--}}}
+--{{{  PROC fair (CHAN BYTE out!)
+--* Four processes count for 300 ms and pause after every step: their
+-- counts must be nearly the same.
+PROC fair (CHAN BYTE out!)
+  VAL INT n IS 4:
+  [n]INT count:
+  INT least, most:
+  SEQ
+    PAR i = 0 FOR n
+      TIMER tim:
+      INT t0, t:
+      SEQ
+        count[i] := 0
+        tim ? t0
+        t := t0
+        WHILE (t MINUS t0) < 300000
+          SEQ
+            count[i] := count[i] + 1
+            RESCHEDULE ()
+            tim ? t
+    least, most := count[0], count[0]
+    SEQ i = 1 FOR n - 1
+      SEQ
+        IF
+          count[i] < least
+            least := count[i]
+          TRUE
+            SKIP
+        IF
+          count[i] > most
+            most := count[i]
+          TRUE
+            SKIP
+    out.string ("four processes that count and pause for 300 ms: ", 0, out!)
+    IF
+      (least > 1000) AND (((most - least) * 100) <= most)
+        out.string ("within 1% of each other*n", 0, out!)
+      TRUE
+        SEQ
+          out.string ("from ", 0, out!)
+          out.int (least, 0, out!)
+          out.string (" to ", 0, out!)
+          out.int (most, 0, out!)
+          out.string (" steps*n", 0, out!)
+:
+--}}}
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  SEQ
+    turns (scr!)
+    alternatives (scr!)
+    guards (scr!)
+    priorities (scr!)
+    fair (scr!)
+:

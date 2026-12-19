@@ -1,0 +1,9 @@
+# chan-out-first (chan.c)
+args: chan-out-first
+status: 0
+stdout:
+| A: c ! 41
+| B: c ? x
+| B: x = 41
+| A: done
+| main: both have ended, the channel word is 0

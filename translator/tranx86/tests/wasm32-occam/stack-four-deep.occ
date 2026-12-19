@@ -1,0 +1,105 @@
+--
+--	stack-four-deep.occ -- expressions for which the compiler lets the
+--	evaluation stack get four deep (it warns "Stack overflow"): three
+--	operands, each a large constant combined with a variable, as the
+--	arguments of a FUNCTION, of a PROC and of the predefined routines
+--	that are single instructions.  The translators keep the fourth entry.
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+#INCLUDE "course.module"
+
+PROC show (VAL []BYTE s, VAL INT v, CHAN BYTE out!)
+  SEQ
+    out.string (s, 0, out!)
+    out ! ' '
+    out.hex (v, 0, out!)
+    out ! '*n'
+:
+
+INT FUNCTION mix (VAL INT a, b, c) IS (a >< (b << 3)) + (c >> 5):
+
+INT, INT FUNCTION two (VAL INT a, b, c) IS a - b, b >< c:
+
+PROC three (VAL INT a, b, c, INT r)
+  r := (a - b) >< c
+:
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  INT x, y, z, r, s, t:
+  [4]INT v:
+  SEQ
+    x, y, z := 1, 2, 3
+    TIMER tim:
+    INT now:
+    SEQ
+      tim ? now
+      IF
+        now = (now + 1)
+          x := 9
+        TRUE
+          SKIP
+    SEQ i = 0 FOR 4
+      v[i] := (i + 1) * #01010101
+    --{{{  FUNCTIONs and a PROC
+    show ("mix +", mix (x + #12345678, y + #23456789, z + #3456789A), scr!)
+    show ("mix + (constant first)", mix (#12345678 + x, #23456789 + y, #3456789A + z), scr!)
+    show ("mix ><", mix (x >< #12345678, y >< #23456789, z >< #3456789A), scr!)
+    show ("mix -", mix (x - #12345678, #23456789 - y, z - #3456789A), scr!)
+    show ("mix **", mix (x * #00012345, y * #00003456, z * #00034567), scr!)
+    show ("mix /\", mix (v[x] /\ #F0F0F0F0, v[y] \/ #0F0F0F0F, v[z] >< #12121212), scr!)
+    show ("mix PLUS", mix (x PLUS #7FFFFFFF, y MINUS #80000000, z TIMES #12345678), scr!)
+    r, s := two (x + #12345678, y + #23456789, z + #3456789A)
+    show ("two a", r, scr!)
+    show ("two b", s, scr!)
+    three (x + #12345678, y + #23456789, z + #3456789A, r)
+    show ("three", r, scr!)
+    --}}}
+    --{{{  predefined routines that are instructions
+    r, s := LONGSUM (x + #F2345678, y + #E3456789, (z /\ 1) + #00000000)
+    show ("LONGSUM carry", r, scr!)
+    show ("LONGSUM sum", s, scr!)
+    r, s := LONGDIFF (x + #12345678, y + #E3456789, z - 3)
+    show ("LONGDIFF borrow", r, scr!)
+    show ("LONGDIFF diff", s, scr!)
+    r, s := LONGPROD (x + #12345678, y + #23456789, z + #3456789A)
+    show ("LONGPROD hi", r, scr!)
+    show ("LONGPROD lo", s, scr!)
+    r, s := LONGDIV (x + #00000123, y + #23456789, z + #3456789A)
+    show ("LONGDIV q", r, scr!)
+    show ("LONGDIV r", s, scr!)
+    r, s := SHIFTLEFT (x + #12345678, y + #23456789, z + 5)
+    show ("SHIFTLEFT hi", r, scr!)
+    show ("SHIFTLEFT lo", s, scr!)
+    r, s := SHIFTRIGHT (x + #12345678, y + #23456789, z + 4)
+    show ("SHIFTRIGHT hi", r, scr!)
+    show ("SHIFTRIGHT lo", s, scr!)
+    r, s, t := NORMALISE (x + #00012345, y + #23456789)
+    show ("NORMALISE places", r, scr!)
+    show ("NORMALISE hi", s, scr!)
+    show ("NORMALISE lo", t, scr!)
+    show ("CRCWORD", CRCWORD (x + #12345678, y + #9ABCDEF0, z + #04C11DB4), scr!)
+    show ("CRCBYTE", CRCBYTE (x + #12345678, y + #9ABCDEF0, z + #04C11DB4), scr!)
+    --}}}
+    --{{{  inside larger expressions
+    r := ((x + #12345678) TIMES (y + #23456789)) PLUS ((z + #3456789A) TIMES (x + #456789AB))
+    show ("sum of products", r, scr!)
+    r := (v[x] + #12345678) >< ((v[y] + #23456789) >< ((v[z] + #3456789A) >< (v[0] + #456789AB)))
+    show ("nested ><", r, scr!)
+    r := mix (mix (x + #12345678, y + #23456789, z + #3456789A), v[y] + #23456789, mix (z + #3456789A, y + #23456789, x + #12345678))
+    show ("nested calls", r, scr!)
+    --}}}
+:

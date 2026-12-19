@@ -1,0 +1,38 @@
+--
+--	loop.occ -- a loop that computes for 300 ms beside a process with
+--	three ticks of 50 ms.  As it is the loop keeps the processor and the
+--	ticks come after it; built with the driver's -P, which puts a pause
+--	at the end of every loop, the ticks come while it runs.
+--
+#INCLUDE "course.module"
+
+#PRAGMA EXTERNAL "PROC C.mark (VAL BYTE ch) = 0"
+#PRAGMA EXTERNAL "PROC C.marks ([]BYTE trace, INT len) = 0"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  [20]BYTE trace:
+  INT len:
+  SEQ
+    PAR
+      TIMER tim:
+      INT t:
+      SEQ
+        tim ? t
+        SEQ i = 0 FOR 3
+          SEQ
+            t := t PLUS 50000
+            tim ? AFTER t
+            C.mark ('t')
+      TIMER tim:
+      INT t0, t:
+      SEQ
+        tim ? t0
+        tim ? AFTER t0 PLUS 1000
+        t := t0
+        WHILE (t MINUS t0) < 300000
+          tim ? t
+        C.mark ('l')
+    C.marks (trace, len)
+    out.string ([trace FOR len], 0, scr!)
+    out.string ("*n", 0, scr!)
+:

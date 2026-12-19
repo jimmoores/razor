@@ -1,0 +1,52 @@
+#!/bin/sh
+#
+#	wasm32-occam.test -- "make check" for a WebAssembly target: the occam
+#	programs with known answers that the translator keeps for it
+#	Copyright (C) 2026 The Razor developers
+#
+#	This program is free software; you can redistribute it and/or modify
+#	it under the terms of the GNU General Public License as published by
+#	the Free Software Foundation; either version 2 of the License, or
+#	(at your option) any later version.
+#
+#	This program is distributed in the hope that it will be useful,
+#	but WITHOUT ANY WARRANTY; without even the implied warranty of
+#	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#	GNU General Public License for more details.
+#
+#	You should have received a copy of the GNU General Public License
+#	along with this program; if not, write to the Free Software
+#	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+#
+
+# The CG tests do not reach every instruction and kernel entry of the
+# WebAssembly back end.  The programs for the rest are kept with the
+# translator (translator/tranx86/tests/wasm32-occam), but they want what the
+# tests here want, and what is not there yet when the translator is built:
+# the driver, the course library and a host that runs a program.  So "make
+# check" runs them from here, as one more test, when this directory is built
+# as part of the tree; KROC_SRC_ROOT and KROC_BUILD_ROOT say where that is.
+#
+# Like every test here this runs under "occbuild --run", which has said how
+# a program is run (RAZOR_WASM_RUNNER).
+#
+# Exit status 77, a test that was not run: the programs are not in this
+# source tree, or there is no node to run them with.
+
+tests=$KROC_SRC_ROOT/translator/tranx86/tests/wasm32-occam/run-tests.sh
+if test "x$KROC_SRC_ROOT" = x || test "x$KROC_BUILD_ROOT" = x || test ! -f "$tests"; then
+	echo "the occam tests of the WebAssembly back end are not in this source tree (translator/tranx86/tests/wasm32-occam)"
+	exit 77
+fi
+
+# The runner of a tree without node ends with this status, whatever it is
+# asked to run; the host without a program only says how it is used.
+if test "x$RAZOR_WASM_RUNNER" != x; then
+	$RAZOR_WASM_RUNNER > /dev/null 2>&1 < /dev/null
+	if test $? -eq 77; then
+		echo "there is no node to run the occam tests of the WebAssembly back end with (see RAZOR_NODE)"
+		exit 77
+	fi
+fi
+
+exec "${CONFIG_SHELL:-/bin/sh}" "$tests" --in-tree "$KROC_BUILD_ROOT"

@@ -1142,6 +1142,29 @@ static inline void poolmem_release (allocator_t *alc, const void *ptr) /*{{{*/
 
 
 
+#if defined(ALLOC_MALLOC) && defined(TARGET_CPU_WASM32)
+/*{{{  static void *checked_malloc (word size)*/
+/*
+ *	WebAssembly has no address that traps.  A program that went on
+ *	with the NULL of a malloc () that failed would write over whatever
+ *	is at the bottom of its memory and keep running, where a machine
+ *	with memory protection stops it at the first access; and nothing
+ *	that calls the functions below looks at what it gets.  So a request
+ *	that cannot be met ends the program here.
+ */
+static void *checked_malloc (word size)
+{
+	void *ptr = malloc ((size_t) size);
+
+	if (ptr == NULL && size != 0) {
+		BMESSAGE ("fatal: out of memory (%lu bytes requested)\n", (unsigned long) size);
+		ccsp_bad_exit ();
+	}
+	return ptr;
+}
+/*}}}*/
+#endif
+
 /*{{{  void *dmem_new_allocator (void)*/
 void *dmem_new_allocator (void)
 {
@@ -1162,7 +1185,9 @@ void *dmem_new_allocator (void)
 /*{{{  void *dmem_thread_alloc (void *allocator, word size)*/
 void *dmem_thread_alloc (void *allocator, word size)
 {
-#if defined(ALLOC_MALLOC)
+#if defined(ALLOC_MALLOC) && defined(TARGET_CPU_WASM32)
+	return checked_malloc (size);
+#elif defined(ALLOC_MALLOC)
 	return malloc (size);
 #elif defined(ALLOC_BLOCK)
 	allocator_t *a = (allocator_t *)allocator;
@@ -1237,7 +1262,11 @@ void *dmem_alloc (word size)
 	if (sched != NULL) {
 		return dmem_thread_alloc (sched->allocator, size);
 	} else {
+#if defined(ALLOC_MALLOC) && defined(TARGET_CPU_WASM32)
+		return checked_malloc (size);
+#else
 		return malloc (size);
+#endif
 	}
 }
 /*}}}*/

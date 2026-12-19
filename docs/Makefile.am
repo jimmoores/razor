@@ -8,7 +8,9 @@ ACLOCAL_AMFLAGS = -I ../m4
 SUBDIRS = sc lib api
 
 EXTRA_DIST = \
-	README
+	README \
+	wasm.md \
+	wasm-web.md
 
 htmldocdir = $(datadir)/razor/doc/html
 dist_htmldoc_DATA = \

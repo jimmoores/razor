@@ -1,0 +1,10 @@
+# bcall-again-long (bcall.c)
+args: bcall-again-long
+status: 0
+timeout: 20
+stdout:
+| A: B.slow.again (10, calls)
+| main: both have ended; each call of the function took longer than the time slice
+| main: the function was called in more than 10 calls of ccsp_wasm_run (): yes
+| main: B has run in each of them, but the first and the last: yes
+| host: has not been asked to wait: yes

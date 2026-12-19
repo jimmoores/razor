@@ -1,0 +1,16 @@
+--
+--	forever.occ -- numbered lines without end
+--
+#INCLUDE "course.module"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  INT n:
+  SEQ
+    n := 0
+    WHILE TRUE
+      SEQ
+        out.string ("line ", 0, scr!)
+        out.int (n, 0, scr!)
+        out.string (" of a program that never stops printing*n", 0, scr!)
+        n := (n + 1) /\ #3FFFFFFF
+:

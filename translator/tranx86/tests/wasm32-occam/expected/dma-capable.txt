@@ -1,0 +1,7 @@
+--- stdout
+FALSE
+TRUE
+16
+360
+--- stderr
+--- status 0

@@ -1,0 +1,11 @@
+--
+--	number.occ -- out.number of the course library is a second name of
+--	out.int (a PROC whose body is one call with its own parameters)
+--
+#INCLUDE "course.module"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  SEQ
+    out.number (42, 0, scr!)
+    scr ! '*n'
+:

@@ -1,0 +1,19 @@
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  TIMER tim:
+  INT t:
+  BYTE ch:
+  SEQ
+    ch := ' '
+    tim ? t
+    WHILE ch <> 'q'
+      PRI ALT
+        kyb ? ch
+          SEQ
+            scr ! ch
+            scr ! #FF
+        tim ? AFTER t PLUS 100000
+          SEQ
+            t := t PLUS 100000
+            scr ! '.'
+            scr ! #FF
+:

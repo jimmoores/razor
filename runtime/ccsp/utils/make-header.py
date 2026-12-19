@@ -232,7 +232,55 @@ def output_kitable(symbol_list, symbols, fn):
 	output_footer(f, fn)
 	f.close()
 
-def output_calltable(symbol_list, symbols, fn):
+def output_wasm32_calltable(symbol_list, symbols, fn):
+	"""Kernel call declarations for WebAssembly.
+
+	Kernel calls are ordinary C functions there, called by name from the
+	code that tranx86 generates: there is no call table, and no C
+	interface (CIF).  The generated code of a module refers to every
+	kernel call that its occam source could use, whether or not the
+	program ever gets there, so a call whose feature is not part of this
+	configuration is defined here: it reports the fact when it is called.
+	"""
+	f = open(fn, "w")
+	output_header(f, fn, False)
+
+	f.write ("#include <arch/sched_asm_inserts.h>\n")
+
+	kcalls = [name for name in symbol_list if not name.startswith("CIF_")]
+
+	for name in kcalls:
+		inputs = int(symbols[name].get("INPUT"))
+		outputs = int(symbols[name].get("OUTPUT"))
+		f.write("K_CALL_DEFINE_%d_%d (%s);\n" % (inputs, outputs, name))
+	f.write("\n")
+
+	f.write("/* kernel calls whose feature is not part of this configuration */\n")
+	for name in kcalls:
+		if not symbols[name].get("unsupported"):
+			continue
+		inputs = int(symbols[name].get("INPUT"))
+		outputs = int(symbols[name].get("OUTPUT"))
+		f.write("K_CALL_DEFINE_%d_%d (%s)\n" % (inputs, outputs, name))
+		f.write("{\n")
+		if name.startswith("Y_"):
+			f.write("\treturn kernel_Y_unsupported (sched, Wptr, return_address);\n")
+		else:
+			# The caller of an X_ call carries on where it is whatever the
+			# call returns, so such a call cannot take its process off the
+			# processor as Y_unsupported does when errors are ignored.
+			f.write("\tBMESSAGE (\"unsupported kernel call.\\n\");\n")
+			f.write("\tccsp_kernel_exit (1, return_address);\n")
+		f.write("}\n")
+
+	output_footer(f, fn)
+	f.close()
+
+def output_calltable(defines, symbol_list, symbols, fn):
+	if "TARGET_CPU_WASM32" in defines:
+		output_wasm32_calltable(symbol_list, symbols, fn)
+		return
+
 	f = open(fn, "w")
 	output_header(f, fn, False)
 
@@ -672,7 +720,23 @@ def gen_aarch64_header(f):
 	# here.
 	pass
 
+def output_wasm32_cif(fn):
+	"""There is no C interface (CIF) to the kernel for WebAssembly: a CIF
+	process runs on a stack of its own, which the kernel switches to and
+	from, and WebAssembly cannot switch stacks.  The header is generated
+	all the same, because ccsp_cif.h includes it; it says why it is empty.
+	"""
+	f = open(fn, "w")
+	output_header(f, fn, False)
+	f.write("#error \"the CCSP C interface (CIF, ccsp_cif.h) is not available for WebAssembly\"\n")
+	output_footer(f, fn)
+	f.close()
+
 def output_cif(defines, symbol_list, symbols, fn):
+	if "TARGET_CPU_WASM32" in defines:
+		output_wasm32_cif(fn)
+		return
+
 	if "TARGET_CPU_386" in defines:
 		arch_header = gen_i386_header
 		arch_generator = gen_i386_cif_stub
@@ -737,7 +801,7 @@ def main(args):
 	if type == "--kitable":
 		output_kitable(symbol_list, symbols, output)
 	elif type == "--calltable":
-		output_calltable(symbol_list, symbols, output)
+		output_calltable(defines, symbol_list, symbols, output)
 	elif type == "--cif":
 		output_cif(defines, symbol_list, symbols, output)
 	else:

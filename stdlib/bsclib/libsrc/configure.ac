@@ -20,6 +20,11 @@ AC_ARG_ENABLE([cspdrvlib],
 dnl Checks for headers
 AC_CHECK_HEADER(unistd.h, [], [build_filelib=no])
 AC_CHECK_HEADER(sys/socket.h, [], [build_socklib=no])
+dnl A system can have these two without having what socklib and proclib are
+dnl made of (WASI has no name lookup and no processes).
+AC_CHECK_HEADER(netdb.h, [], [build_socklib=no])
+AC_CHECK_HEADER(sys/wait.h, [], [build_proclib=no])
+AC_CHECK_FUNC(fork, [], [build_proclib=no])
 AC_CHECK_HEADERS([sys/sendfile.h sys/uio.h inttypes.h stdint.h])
 OCCAM_DEFS=""
 AC_CHECK_FUNC(readv, [have_readv=yes], [have_readv=no])

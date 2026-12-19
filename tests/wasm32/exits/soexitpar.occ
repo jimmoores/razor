@@ -1,0 +1,31 @@
+--
+--	soexitpar.occ -- so.exit while other processes wait for a channel, wait for a timer and compute
+--
+#INCLUDE "hostio.module"
+
+PROC main (CHAN OF SP fs, ts)
+  CHAN INT c, go:
+  SEQ
+    so.write.string.nl (fs, ts, "before")
+    PAR
+      INT x:
+      c ? x
+      TIMER tim:
+      INT t:
+      SEQ
+        tim ? t
+        tim ? AFTER t PLUS 20000000
+      -- this process computes for ever once the next one has taken
+      -- its message; that one ends the program before this one runs again
+      INT n:
+      SEQ
+        n := 0
+        go ! 0
+        WHILE TRUE
+          n := n PLUS 1
+      INT x:
+      SEQ
+        go ? x
+        so.exit (fs, ts, sps.success)
+    so.write.string.nl (fs, ts, "after")
+:

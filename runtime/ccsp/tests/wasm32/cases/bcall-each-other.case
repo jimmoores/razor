@@ -1,0 +1,10 @@
+# bcall-each-other (bcall.c)
+args: bcall-each-other
+status: 0
+stdout:
+| A: B.put (10)
+| B: B.get (10, sum)
+| A: the values are in; the function was called 5 times
+| B: sum = 55; the function was called 5 times
+| main: both have ended
+| host: has not been asked to wait: yes

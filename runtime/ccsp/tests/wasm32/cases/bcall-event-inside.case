@@ -1,0 +1,11 @@
+# bcall-event-inside (bcall.c)
+args: bcall-event-inside
+status: 0
+stdout:
+| A: B.take (x)
+| B: C.give (5)
+| B: the function of the parked call is not called from inside C.give: yes
+| B: it has been called once B has given up the processor: yes
+| A: x = 5
+| main: both have ended
+| host: has not been asked to wait: yes

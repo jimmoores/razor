@@ -1,0 +1,27 @@
+--
+--	forkblocked.occ -- the top-level process ends while a FORKed process
+--	waits for a channel that nobody will use: deadlock
+--
+#INCLUDE "say.inc"
+
+--* Write a digit and a newline to the shared screen.
+PROC digit (VAL BYTE ch, SHARED CHAN BYTE out!)
+  CLAIM out!
+    SEQ
+      out ! ch
+      out ! '*n'
+:
+
+PROC stuck (VAL INT n, SHARED CHAN BYTE out!)
+  CHAN INT c:
+  SEQ
+    digit ('s', out!)
+    c ! n
+:
+
+PROC main (SHARED CHAN BYTE scr!)
+  SEQ
+    digit ('b', scr!)
+    FORK stuck (1, scr!)
+    digit ('e', scr!)
+:

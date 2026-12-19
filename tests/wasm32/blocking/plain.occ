@@ -1,0 +1,253 @@
+--
+--	plain.occ -- blocking calls (B. and BX. externals) that need nothing
+--	from the host: a call waits while other processes run, is woken for
+--	nothing, many calls wait at once, a call is killed (while it waits,
+--	after it has ended, twice before it has begun), a call that does not
+--	wait is still a scheduling point.  flags.c has the C functions.
+--
+--	The lines that begin with "calls" say how often the functions were
+--	called, which depends on the target; the others do not.  (The part
+--	with a hundred calls needs blocking calls that are made at the same
+--	time to run at the same time.)
+--
+#INCLUDE "course.module"
+
+#PRAGMA EXTERNAL "PROC B.wait.flag (VAL INT n, INT calls) = 3"
+#PRAGMA EXTERNAL "PROC BX.wait.flag (CHAN OF INT c, VAL INT n, INT calls) = 3"
+#PRAGMA EXTERNAL "PROC B.nop () = 3"
+#PRAGMA EXTERNAL "PROC C.nop () = 0"
+#PRAGMA EXTERNAL "PROC C.set.flag (VAL INT n) = 0"
+#PRAGMA EXTERNAL "PROC C.post.flag () = 0"
+#PRAGMA EXTERNAL "PROC C.killcall (CHAN OF INT c, INT status) = 0"
+
+--{{{  PROC pause (VAL INT us)
+PROC pause (VAL INT us)
+  TIMER tim:
+  INT t:
+  SEQ
+    tim ? t
+    tim ? AFTER t PLUS us
+:
+--}}}
+--{{{  PROC waiting (CHAN BYTE out!, INT calls)
+--* A call that waits for flag 0, beside a process that counts periods
+-- of 10 ms: after ten of them it signals for nothing three times, and
+-- after ten more it sets the flag.
+PROC waiting (CHAN BYTE out!, INT calls)
+  CHAN INT done:
+  INT ticks:
+  SEQ
+    PAR
+      INT n:
+      SEQ
+        B.wait.flag (0, n)
+        done ! n
+      TIMER tim:
+      INT t:
+      BOOL going:
+      SEQ
+        ticks, going := 0, TRUE
+        tim ? t
+        WHILE going
+          PRI ALT
+            done ? calls
+              going := FALSE
+            tim ? AFTER t PLUS 10000
+              SEQ
+                t, ticks := t PLUS 10000, ticks + 1
+                IF
+                  ticks = 10
+                    SEQ i = 0 FOR 3
+                      SEQ
+                        C.post.flag ()
+                        pause (2000)
+                  ticks = 20
+                    C.set.flag (0)
+                  TRUE
+                    SKIP
+    out.string ("a call waits while another process counts: ", 0, out!)
+    IF
+      (ticks >= 20) AND (ticks < 60)
+        out.string ("ok*n", 0, out!)
+      TRUE
+        SEQ
+          out.int (ticks, 0, out!)
+          out.string (" periods*n", 0, out!)
+:
+--}}}
+--{{{  PROC many (CHAN BYTE out!, INT calls)
+--* A hundred calls that wait for flag 1 at the same time, and one
+-- that waits for flag 2: one signal ends the hundred and no other.
+PROC many (CHAN BYTE out!, INT calls)
+  VAL INT n IS 100:
+  [n]CHAN INT done:
+  CHAN INT other:
+  INT ended, late:
+  SEQ
+    calls := 0
+    PAR
+      PAR i = 0 FOR n
+        INT mine:
+        SEQ
+          B.wait.flag (1, mine)
+          done[i] ! mine
+      INT mine:
+      SEQ
+        B.wait.flag (2, mine)
+        other ! mine
+      SEQ
+        pause (50000)
+        C.set.flag (1)
+        ended, late := 0, 0
+        WHILE ended < n
+          PRI ALT
+            PRI ALT i = 0 FOR n
+              INT x:
+              done[i] ? x
+                ended, calls := ended + 1, calls + x
+            INT x:
+            other ? x
+              late := late + 1
+        pause (20000)
+        C.set.flag (2)
+        IF
+          late = 0
+            INT x:
+            other ? x
+          TRUE
+            SKIP
+    out.string ("a hundred calls and one signal: ", 0, out!)
+    out.int (ended, 0, out!)
+    out.string (" ended, the other call ", 0, out!)
+    IF
+      late = 0
+        out.string ("still waited*n", 0, out!)
+      TRUE
+        out.string ("ended TOO*n", 0, out!)
+:
+--}}}
+--{{{  PROC next (CHAN OF INT c, VAL []BYTE what, CHAN BYTE out!)
+--* Whether a call with the kill channel c is made or skipped: its
+-- function would return at once (flag 7 is set) with a result.
+PROC next (CHAN OF INT c, VAL []BYTE what, CHAN BYTE out!)
+  INT calls:
+  SEQ
+    calls := -1
+    BX.wait.flag (c, 7, calls)
+    out.string (what, 0, out!)
+    IF
+      calls = (-1)
+        out.string (" is skipped*n", 0, out!)
+      TRUE
+        out.string (" is made*n", 0, out!)
+:
+--}}}
+--{{{  PROC killed (CHAN BYTE out!)
+--* What killing a call gives.  A call that waits: 0, it returns and
+-- its result is not written.  No call there (it has ended, or has not
+-- begun): -1, and the next call with that channel is skipped.  Killed
+-- again before there is a call: 0, and still only one call is skipped.
+PROC killed (CHAN BYTE out!)
+  INT calls, status, again:
+  SEQ
+    C.set.flag (7)
+    --{{{  while it waits (for flag 3, which nobody sets)
+    CHAN OF INT c:
+    CHAN INT signal:
+    SEQ
+      calls := -1
+      PAR
+        SEQ
+          BX.wait.flag (c, 3, calls)
+          signal ! 0
+        INT x:
+        SEQ
+          pause (50000)
+          C.killcall (c, status)
+          signal ? x
+      out.string ("killed while it waits: status ", 0, out!)
+      out.int (status, 0, out!)
+      out.string (", result ", 0, out!)
+      out.int (calls, 0, out!)
+      out.string ("*n", 0, out!)
+      next (c, "  the next call with its channel", out!)
+    --}}}
+    --{{{  after it has ended
+    CHAN OF INT c:
+    SEQ
+      next (c, "a call", out!)
+      C.killcall (c, status)
+      out.string ("killed after it has ended: status ", 0, out!)
+      out.int (status, 0, out!)
+      out.string ("*n", 0, out!)
+      next (c, "  the next call with its channel", out!)
+      next (c, "  the one after that", out!)
+    --}}}
+    --{{{  twice, before it has begun
+    CHAN OF INT c:
+    SEQ
+      C.killcall (c, status)
+      C.killcall (c, again)
+      out.string ("killed twice before it has begun: status ", 0, out!)
+      out.int (status, 0, out!)
+      out.string (", then ", 0, out!)
+      out.int (again, 0, out!)
+      out.string ("*n", 0, out!)
+      next (c, "  the next call with its channel", out!)
+      next (c, "  the one after that", out!)
+    --}}}
+:
+--}}}
+--{{{  PROC point (VAL BOOL blocking, CHAN BYTE out!)
+--* Whether another process has run by the time three calls of a
+-- function that returns at once have been made: it has when they are
+-- blocking calls, which are scheduling points, and it has not when they
+-- are ordinary calls of C.
+PROC point (VAL BOOL blocking, CHAN BYTE out!)
+  CHAN INT c:
+  BOOL ran:
+  SEQ
+    PAR
+      INT x:
+      SEQ
+        SEQ i = 0 FOR 3
+          IF
+            blocking
+              B.nop ()
+            TRUE
+              C.nop ()
+        PRI ALT
+          c ? x
+            ran := TRUE
+          TRUE & SKIP
+            SEQ
+              ran := FALSE
+              c ? x
+      c ! 1
+    IF
+      blocking
+        out.string ("after blocking calls that return at once: ", 0, out!)
+      TRUE
+        out.string ("after ordinary calls: ", 0, out!)
+    IF
+      ran
+        out.string ("the other process has run*n", 0, out!)
+      TRUE
+        out.string ("the other process has not run*n", 0, out!)
+:
+--}}}
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  INT one, hundred:
+  SEQ
+    waiting (scr!, one)
+    many (scr!, hundred)
+    killed (scr!)
+    point (FALSE, scr!)
+    point (TRUE, scr!)
+    out.string ("calls of the function, signalled three times for nothing: ", 0, scr!)
+    out.int (one, 0, scr!)
+    out.string ("*ncalls of the function for the hundred calls: ", 0, scr!)
+    out.int (hundred, 0, scr!)
+    out.string ("*n", 0, scr!)
+:

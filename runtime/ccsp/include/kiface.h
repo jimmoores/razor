@@ -51,8 +51,11 @@ typedef struct {
  * It is unused by:
  *   - x86_64  (Phase 1B for x64)
  *   - aarch64 (Phase 1A/1B for aarch64)
+ *   - wasm32  (kernel calls are C calls; decided by the configured
+ *              target, so that tools compiled for the build machine and
+ *              the run-time system compiled for WebAssembly agree)
  */
-#if !defined(__aarch64__) && !defined(__x86_64__)
+#if !defined(__aarch64__) && !defined(__x86_64__) && !defined(TARGET_CPU_WASM32)
 #define CCSP_HAS_CALLTABLE
 #endif
 

@@ -1,0 +1,10 @@
+# ccall-loop-look (bcall.c)
+args: ccall-loop-look
+status: 0
+stdout:
+| main: cheap ticks for 50000 microseconds
+| main: C.busy (0) until the kernel is told after 16 calls, cheap ticks until the clock is looked at, then C.busy (20000) for 300000 microseconds
+| main: the kernel was to be told after 16 calls when the clock was looked at: yes
+| main: the calls have been made: yes
+| main: no call of ccsp_wasm_run () since the cheap ticks has taken 100000 microseconds or more: yes
+| host: has not been asked to wait: yes

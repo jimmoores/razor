@@ -13,4 +13,8 @@
 #include <x64/asm_ops.h>
 #endif
 
+#ifdef TARGET_CPU_WASM32
+#include <wasm32/asm_ops.h>
+#endif
+
 #endif /* !_ARCH_ASM_OPS_H */

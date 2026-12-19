@@ -1,0 +1,4 @@
+--- stdout
+1000 calls of C.count: the count of calls went down by one from a call to the next: yes
+--- stderr
+--- status 0

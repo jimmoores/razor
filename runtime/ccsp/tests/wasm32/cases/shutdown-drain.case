@@ -1,0 +1,8 @@
+# shutdown-drain (sched.c)
+args: shutdown-drain
+status: 0
+stdout:
+| service: a
+| main: ends; the last byte has been taken but not printed
+| service: b
+| host: has not slept: yes

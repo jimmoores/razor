@@ -18,6 +18,8 @@ OCCAM_WORD_SIZE([-ge 4], , [build_benchmarks=no])
 AC_MSG_CHECKING([whether to build benchmarks])
 AC_MSG_RESULT($build_benchmarks)
 AM_CONDITIONAL([BUILD_BENCHMARKS], [test $build_benchmarks = yes])
+dnl "make check" is another thing for a WebAssembly target (see Makefile.am).
+AM_CONDITIONAL([OCCBENCH_WASM], [test "x$host_cpu" = xwasm32])
 
 AC_CONFIG_FILES([Makefile benchmarks/Makefile])
 AC_OUTPUT

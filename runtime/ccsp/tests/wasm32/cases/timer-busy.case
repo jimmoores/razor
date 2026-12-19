@@ -1,0 +1,8 @@
+# timer-busy (timer.c)
+args: timer-busy
+status: 0
+stdout:
+| timer: the timeout has come
+| main: all three have ended; later than the timeout: yes; round trips made: yes
+| host: its time slice has ended meanwhile: yes
+| host: has not slept: yes

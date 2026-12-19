@@ -1,0 +1,102 @@
+--
+--	fp-overflow.occ -- a REAL overflow that happens when the value is stored,
+--	and floating-point arithmetic after it.  First character of standard
+--	input: 'a' REAL32 then one more REAL32 operation in the same PROC,
+--	'b' REAL64 likewise, 'c' REAL32 then an operation in another PROC,
+--	'd' REAL32 then an operation in another process, 'e' REAL32 overflow
+--	in an expression that is not stored in between
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+#INCLUDE "course.module"
+
+PROC say (VAL []BYTE s, CHAN BYTE out!)
+  SEQ
+    out.string (s, 0, out!)
+    out ! '*n'
+:
+
+PROC hex (VAL []BYTE s, VAL INT n, CHAN BYTE out!)
+  SEQ
+    out.string (s, 0, out!)
+    out.hex (n, 0, out!)
+    out ! '*n'
+:
+
+PROC add (VAL REAL32 a, b, REAL32 r)
+  r := a + b
+:
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  BYTE ch:
+  INT zero, one:
+  REAL32 x, y:
+  SEQ
+    kyb ? ch
+    zero := (INT ch) - (INT ch)
+    one := zero + 1
+    y := REAL32 ROUND one
+    say ("before", scr!)
+    CASE ch
+      'a'
+        SEQ
+          x := 3.0E+38
+          x := x * (REAL32 ROUND (one + 9))
+          say ("stored", scr!)
+          y := y + (REAL32 ROUND (one + 1))
+      'b'
+        REAL64 d, e:
+        SEQ
+          d := 1.0E+308
+          d := d * (REAL64 ROUND (one + 9))
+          say ("stored", scr!)
+          e := (REAL64 ROUND one) + (REAL64 ROUND (one + 1))
+          y := REAL32 ROUND e
+      'c'
+        SEQ
+          x := 3.0E+38
+          x := x * (REAL32 ROUND (one + 9))
+          say ("stored", scr!)
+          REAL32 t:
+          SEQ
+            add (y, y, t)
+            y := t
+      'd'
+        CHAN INT c:
+        PAR
+          SEQ
+            x := 3.0E+38
+            x := x * (REAL32 ROUND (one + 9))
+            c ! one
+          INT v:
+          REAL32 z:
+          SEQ
+            c ? v
+            say ("the other process goes on", scr!)
+            z := (REAL32 ROUND v) + (REAL32 ROUND v)
+            y := z
+      'e'
+        SEQ
+          x := 3.0E+38
+          x := (x * (REAL32 ROUND (one + 9))) / (REAL32 ROUND (one + 99))
+      ELSE
+        say ("no such case", scr!)
+    VAL INT w RETYPES x:
+    hex ("x ", w, scr!)
+    VAL INT w RETYPES y:
+    hex ("y ", w, scr!)
+    say ("after", scr!)
+:

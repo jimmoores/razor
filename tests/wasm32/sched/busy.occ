@@ -1,0 +1,20 @@
+--
+--	busy.occ -- a program that says "busy", computes for three seconds
+--	without a communication, a wait or a pause, and says "done"
+--
+#INCLUDE "course.module"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  TIMER tim:
+  INT t0, t, n:
+  SEQ
+    out.string ("busy*n", 0, scr!)
+    tim ? t0
+    tim ? AFTER t0 PLUS 20000
+    t, n := t0, 0
+    WHILE (t MINUS t0) < 3000000
+      SEQ
+        n := (n + 1) /\ #FFFFFF
+        tim ? t
+    out.string ("done*n", 0, scr!)
+:

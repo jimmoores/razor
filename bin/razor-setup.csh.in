@@ -8,6 +8,7 @@ if ( $?MANPATH ) then
 else
 	setenv MANPATH ":@KROC_MANDIR@"
 endif
+@LIBRARIES_BEGIN@
 if ( $?@ENV_LIBRARY_PATH@ ) then
 	setenv @ENV_LIBRARY_PATH@ "@KROC_ARCHLIBDIR@:$@ENV_LIBRARY_PATH@"
 else
@@ -23,3 +24,4 @@ if ( $?ACLOCAL ) then
 else
 	setenv ACLOCAL "aclocal -I @ACLOCALDIR@"
 endif
+@LIBRARIES_END@

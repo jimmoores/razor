@@ -1,0 +1,11 @@
+# priority (sched.c)
+args: priority
+status: 0
+stdout:
+| main: priority 16
+| B: runs first, because A has lowered its priority
+| B: and still
+| A: priority 21
+| A: has set the same priority again
+| A: priority 16
+| main: both have ended; priority 16

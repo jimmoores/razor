@@ -1,0 +1,261 @@
+--
+--	asm-ops.occ -- instructions that the compiler writes for no occam
+--	construct of a 32-bit target, or only for some other processor,
+--	but accepts by name in ASM: BCNT, WCNT, FPB32TOR64, the rounding
+--	modes FPURN/FPURZ/FPURP/FPURM, FPUEXPINC32, FPUEXPDEC32, FPUCHKI32,
+--	FPUCHKI64, FPTESTERR
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+#INCLUDE "course.module"
+
+PROC show (VAL []BYTE what, VAL INT n, CHAN BYTE out!)
+  SEQ
+    out.string (what, 0, out!)
+    out.int (n, 0, out!)
+    out ! '*n'
+:
+
+PROC show.hex (VAL []BYTE what, VAL INT n, CHAN BYTE out!)
+  SEQ
+    out.string (what, 0, out!)
+    out.hex (n, 0, out!)
+    out ! '*n'
+:
+
+PROC show.r64 (VAL []BYTE what, VAL REAL64 r, CHAN BYTE out!)
+  VAL [2]INT w RETYPES r:
+  SEQ
+    out.string (what, 0, out!)
+    out.hex (w[1], 0, out!)
+    out.hex (w[0], 0, out!)
+    out ! '*n'
+:
+
+--{{{  integer
+PROC bcnt (VAL INT x, INT r)
+  ASM
+    LD x
+    BCNT
+    ST r
+:
+
+PROC wcnt (VAL INT x, INT words, bytes)
+  ASM
+    LD x
+    WCNT
+    STAB words, bytes
+:
+--}}}
+--{{{  floating point
+PROC b32tor64 (VAL INT x, REAL64 r)
+  ASM
+    LD ADDRESSOF x
+    FPB32TOR64
+    LD ADDRESSOF r
+    FPSTNLDB
+:
+
+--  x rounded to a whole number in each of the four rounding modes
+PROC fpint.modes (VAL REAL64 x, [4]REAL64 r)
+  ASM
+    LD ADDRESSOF x
+    FPLDNLDB
+    FPURN
+    FPINT
+    LD ADDRESSOF r[0]
+    FPSTNLDB
+    LD ADDRESSOF x
+    FPLDNLDB
+    FPURZ
+    FPINT
+    LD ADDRESSOF r[1]
+    FPSTNLDB
+    LD ADDRESSOF x
+    FPLDNLDB
+    FPURP
+    FPINT
+    LD ADDRESSOF r[2]
+    FPSTNLDB
+    LD ADDRESSOF x
+    FPLDNLDB
+    FPURM
+    FPINT
+    LD ADDRESSOF r[3]
+    FPSTNLDB
+:
+
+--  a sum that is not exact in each of the four rounding modes
+PROC add.modes (VAL REAL64 x, y, [4]REAL64 r)
+  ASM
+    LD ADDRESSOF x
+    FPLDNLDB
+    LD ADDRESSOF y
+    FPLDNLDB
+    FPURN
+    FPADD
+    LD ADDRESSOF r[0]
+    FPSTNLDB
+    LD ADDRESSOF x
+    FPLDNLDB
+    LD ADDRESSOF y
+    FPLDNLDB
+    FPURZ
+    FPADD
+    LD ADDRESSOF r[1]
+    FPSTNLDB
+    LD ADDRESSOF x
+    FPLDNLDB
+    LD ADDRESSOF y
+    FPLDNLDB
+    FPURP
+    FPADD
+    LD ADDRESSOF r[2]
+    FPSTNLDB
+    LD ADDRESSOF x
+    FPLDNLDB
+    LD ADDRESSOF y
+    FPLDNLDB
+    FPURM
+    FPADD
+    LD ADDRESSOF r[3]
+    FPSTNLDB
+:
+
+--  the mode lasts for one operation: the second sum is rounded to nearest
+PROC mode.once (VAL REAL64 x, y, [2]REAL64 r)
+  ASM
+    LD ADDRESSOF x
+    FPLDNLDB
+    LD ADDRESSOF y
+    FPLDNLDB
+    FPURP
+    FPADD
+    LD ADDRESSOF r[0]
+    FPSTNLDB
+    LD ADDRESSOF x
+    FPLDNLDB
+    LD ADDRESSOF y
+    FPLDNLDB
+    FPADD
+    LD ADDRESSOF r[1]
+    FPSTNLDB
+:
+
+PROC expinc (VAL REAL64 x, REAL64 up, down)
+  ASM
+    LD ADDRESSOF x
+    FPLDNLDB
+    FPUEXPINC32
+    LD ADDRESSOF up
+    FPSTNLDB
+    LD ADDRESSOF x
+    FPLDNLDB
+    FPUEXPDEC32
+    LD ADDRESSOF down
+    FPSTNLDB
+:
+
+--  a value that fits passes both checks and is still there afterwards
+PROC chk (VAL REAL64 x, REAL64 r)
+  ASM
+    LD ADDRESSOF x
+    FPLDNLDB
+    FPUCHKI32
+    FPUCHKI64
+    LD ADDRESSOF r
+    FPSTNLDB
+:
+
+PROC testerr (VAL REAL64 x, y, INT before, REAL64 r)
+  ASM
+    FPTESTERR
+    ST before
+    LD ADDRESSOF x
+    FPLDNLDB
+    LD ADDRESSOF y
+    FPLDNLDB
+    FPMUL
+    LD ADDRESSOF r
+    FPSTNLDB
+:
+--}}}
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  INT r, w, b:
+  REAL64 d, e:
+  [4]REAL64 m:
+  [2]REAL64 n:
+  SEQ
+    --{{{  BCNT, WCNT
+    bcnt (7, r)
+    show ("BCNT 7 = ", r, scr!)
+    bcnt (-3, r)
+    show ("BCNT -3 = ", r, scr!)
+    bcnt (#20000001, r)
+    show.hex ("BCNT #20000001 = ", r, scr!)
+    wcnt (23, w, b)
+    show ("WCNT 23: words ", w, scr!)
+    show ("WCNT 23: bytes ", b, scr!)
+    wcnt (-23, w, b)
+    show ("WCNT -23: words ", w, scr!)
+    show ("WCNT -23: bytes ", b, scr!)
+    wcnt (#80000006, w, b)
+    show.hex ("WCNT #80000006: words ", w, scr!)
+    show ("WCNT #80000006: bytes ", b, scr!)
+    --}}}
+    --{{{  FPB32TOR64
+    b32tor64 (1, d)
+    show.r64 ("FPB32TOR64 1 = ", d, scr!)
+    b32tor64 (-1, d)
+    show.r64 ("FPB32TOR64 #FFFFFFFF = ", d, scr!)
+    b32tor64 (MOSTNEG INT, d)
+    show.r64 ("FPB32TOR64 #80000000 = ", d, scr!)
+    --}}}
+    --{{{  rounding modes
+    VAL []REAL64 xs IS [2.5 (REAL64), -2.5 (REAL64), 3.5 (REAL64), 0.25 (REAL64), -0.25 (REAL64), 7.0 (REAL64)]:
+    SEQ i = 0 FOR SIZE xs
+      SEQ
+        fpint.modes (xs[i], m)
+        show.r64 ("FPINT nearest ", m[0], scr!)
+        show.r64 ("FPINT zero    ", m[1], scr!)
+        show.r64 ("FPINT plus    ", m[2], scr!)
+        show.r64 ("FPINT minus   ", m[3], scr!)
+    add.modes (1.0 (REAL64), 1.0E-30 (REAL64), m)
+    SEQ i = 0 FOR 4
+      show.r64 ("1 + 1E-30 ", m[i], scr!)
+    add.modes (-1.0 (REAL64), -1.0E-30 (REAL64), m)
+    SEQ i = 0 FOR 4
+      show.r64 ("-1 - 1E-30 ", m[i], scr!)
+    mode.once (1.0 (REAL64), 1.0E-30 (REAL64), n)
+    show.r64 ("plus, then  ", n[0], scr!)
+    show.r64 ("the default ", n[1], scr!)
+    --}}}
+    --{{{  FPUEXPINC32, FPUEXPDEC32, FPUCHKI32, FPUCHKI64
+    expinc (3.0 (REAL64), d, e)
+    show.r64 ("3 ** 2^32 = ", d, scr!)
+    show.r64 ("3 / 2^32 = ", e, scr!)
+    chk (2147483647.0 (REAL64), d)
+    show.r64 ("checked ", d, scr!)
+    chk (-2147483648.0 (REAL64), d)
+    show.r64 ("checked ", d, scr!)
+    --}}}
+    --{{{  FPTESTERR
+    testerr (1.5 (REAL64), 2.0 (REAL64), r, d)
+    show ("FPTESTERR with no error = ", r, scr!)
+    show.r64 ("1.5 ** 2 = ", d, scr!)
+    --}}}
+:

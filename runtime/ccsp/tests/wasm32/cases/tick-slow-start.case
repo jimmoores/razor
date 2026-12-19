@@ -1,0 +1,8 @@
+# tick-slow-start (sched.c)
+args: tick-slow-start
+status: 0
+stdout:
+| main: the loop has run for 400000 microseconds
+| main: the first call of ccsp_wasm_run () has ended after a pass or two: yes
+| main: no call of ccsp_wasm_run () has taken 100000 microseconds or more: yes
+| host: has not slept or waited: yes

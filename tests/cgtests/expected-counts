@@ -1,0 +1,109 @@
+#
+#	expected-counts -- what each CG test has to report (read by check-count)
+#
+#	A CG test ends with one of the lines
+#
+#	    ^^^ Passed : NAME: All N tests passed OK
+#	    ^^^ Failed : NAME: E errors detected, N tests passed OK
+#
+#	and its exit status is 0 in both cases.  N counts the checks that were
+#	made and came out right, so a test that leaves checks out still says
+#	"Passed", with a smaller N.  This file gives the number of checks that
+#	each test makes; it is the same on every target, except where the size
+#	of a word decides what is tested:
+#
+#	  - cgtest17 makes three checks more when a word is four bytes;
+#	  - cgtest98 expects an INT64 read from workspace that has not been
+#	    written to be the sign-extended MOSTNEG INT, which only a word of
+#	    eight bytes can be.  With four-byte words three of its twelve checks
+#	    cannot come out right, and it STOPs after reporting them.
+#
+#	Each line: the test, then for a target with four-byte words and for one
+#	with eight-byte words either
+#
+#	    N                    "All N tests passed OK" and exit status 0
+#	    E-errors-N-passed    known to fail: "E errors detected, N tests
+#	                         passed OK" (whatever the exit status)
+#
+#	The numbers for eight-byte words are those of the tests run on aarch64
+#	(errors and passes added up for the tests that fail there).
+#
+# test      four-byte words       eight-byte words
+cgtest00    305                   305
+cgtest01    326                   326
+cgtest02    54                    54
+cgtest03    57                    57
+cgtest04    120                   120
+cgtest05    405                   405
+cgtest06    212                   212
+cgtest07    228                   228
+cgtest08    134                   134
+cgtest09    227                   227
+cgtest10    392                   392
+cgtest11    939                   939
+cgtest12    210                   210
+cgtest13    425                   425
+cgtest14    441                   441
+cgtest15    331                   331
+cgtest16    26                    26
+cgtest17    332                   329
+cgtest18    76                    76
+cgtest19    380                   380
+cgtest20    767                   767
+cgtest21    764                   764
+cgtest22    771                   771
+cgtest23    83                    83
+cgtest24    1398                  1398
+cgtest25    48                    48
+cgtest26    1                     1
+cgtest27    334                   334
+cgtest50    773                   773
+cgtest51    773                   773
+cgtest52    773                   773
+cgtest53    773                   773
+cgtest54    197                   197
+cgtest55    197                   197
+cgtest56    568                   568
+cgtest57    1517                  1517
+cgtest58    352                   352
+cgtest59    883                   883
+cgtest60    773                   773
+cgtest61    773                   773
+cgtest62    773                   773
+cgtest63    773                   773
+cgtest64    197                   197
+cgtest65    197                   197
+cgtest66    118                   118
+cgtest67    144                   144
+cgtest68    23                    23
+cgtest69    46                    46
+cgtest70    36                    36
+cgtest71    36                    36
+cgtest72    36                    36
+cgtest73    36                    36
+cgtest74    140                   140
+cgtest75    36                    36
+cgtest76    36                    36
+cgtest77    36                    36
+cgtest78    36                    36
+cgtest79    88                    88
+cgtest80    68                    68
+cgtest81    10                    10
+cgtest82    6                     6
+cgtest83    33                    33
+cgtest84    31                    31
+cgtest85    155                   155
+cgtest86    22                    22
+cgtest87    5                     5
+cgtest88    11                    11
+cgtest89    1                     1
+cgtest90    9                     9
+cgtest91    21                    21
+cgtest92    361                   361
+cgtest93    29                    29
+cgtest94    4                     4
+cgtest96    3                     3
+cgtest97    15                    15
+cgtest98    3-errors-9-passed     12
+cgtest99    8                     8
+cgtest100   100                   100

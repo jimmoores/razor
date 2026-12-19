@@ -1,0 +1,14 @@
+# Files of the JavaScript host that are installed (into $datadir/razor/wasm),
+# one name per line; empty lines and lines that start with "#" do not count.
+# The files find each other, and the plug-ins (razor-plugin-*.js), by being
+# in one directory.
+package.json
+razor-node.mjs
+razor-nodelib.mjs
+razor-pack.mjs
+razor-plugin-web.js
+razor-rt.js
+razor-serve.mjs
+razor-term.js
+razor-web.js
+razor.html

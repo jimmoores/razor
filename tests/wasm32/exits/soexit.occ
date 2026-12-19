@@ -1,0 +1,12 @@
+--
+--	soexit.occ -- so.exit with a status (which the program does not get: it ends with 0 on every target)
+--
+#INCLUDE "hostio.module"
+
+PROC main (CHAN OF SP fs, ts)
+  SEQ
+    so.write.string.nl (fs, ts, "before")
+    so.write.string (fs, ts, "no newline")
+    so.exit (fs, ts, 3)
+    so.write.string.nl (fs, ts, "after")
+:

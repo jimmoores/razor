@@ -22,6 +22,7 @@
 
 extern rtl_chain *etc_to_rtl (etc_chain *etc_code, arch_t *arch);
 extern int get_last_lab (void);
+extern int check_top_level_process_signature (tstate *ts, char *namesig, int len, int *cdspecs_ptr);
 
 /* these are only called during the translation step from helper functions */
 extern void add_to_ins_chain (ins_chain *ins);

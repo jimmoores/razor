@@ -1,0 +1,59 @@
+--
+--	bit-predefines.occ -- the predefined routines that were instructions of their
+--	own on the T800: CRCWORD, CRCBYTE, BITCOUNT, BITREVNBITS, BITREVWORD.
+--	All operands are run-time values.
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+#INCLUDE "course.module"
+
+PROC show (VAL []BYTE s, VAL INT v, CHAN BYTE out!)
+  SEQ
+    out.string (s, 0, out!)
+    out ! ' '
+    out.hex (v, 0, out!)
+    out ! '*n'
+:
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  INT zero, one:
+  SEQ
+    zero := 0
+    TIMER tim:
+    INT t:
+    SEQ
+      tim ? t
+      IF
+        t = (t + 1)
+          zero := 1
+        TRUE
+          SKIP
+    one := zero + 1
+    show ("CRCWORD", CRCWORD (#12345678 + zero, #9ABCDEF0 + zero, #04C11DB7 + zero), scr!)
+    show ("CRCWORD", CRCWORD (zero, #FFFFFFFF + zero, #04C11DB7 + zero), scr!)
+    show ("CRCBYTE", CRCBYTE (#12345678 + zero, #9ABCDEF0 + zero, #04C11DB7 + zero), scr!)
+    show ("CRCBYTE", CRCBYTE (#FF000000 + zero, zero, #1021 + zero), scr!)
+    show ("BITCOUNT", BITCOUNT (#F0F01234 + zero, 100 + zero), scr!)
+    show ("BITCOUNT", BITCOUNT (zero, zero), scr!)
+    show ("BITCOUNT", BITCOUNT (#FFFFFFFF + zero, one), scr!)
+    show ("BITREVWORD", BITREVWORD (#12345678 + zero), scr!)
+    show ("BITREVWORD", BITREVWORD (one), scr!)
+    show ("BITREVNBITS", BITREVNBITS (#12345678 + zero, 8 + zero), scr!)
+    show ("BITREVNBITS", BITREVNBITS (#12345678 + zero, 31 + zero), scr!)
+    show ("BITREVNBITS", BITREVNBITS (#12345678 + zero, one), scr!)
+    show ("BITREVNBITS", BITREVNBITS (#12345678 + zero, zero), scr!)
+    show ("BITREVNBITS", BITREVNBITS (#12345678 + zero, 32 + zero), scr!)
+:

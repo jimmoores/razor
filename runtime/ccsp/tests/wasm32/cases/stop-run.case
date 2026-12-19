@@ -1,0 +1,12 @@
+# stop-run (sched.c)
+args: stop-run
+status: 0
+stdout:
+| B: stops (STOPP)
+| A: runs B
+| B: stops (FASTSCHEDULER)
+| A: runs B
+| B: stops (OCCSCHEDULER)
+| A: runs B
+| B: ends
+| main: both have ended

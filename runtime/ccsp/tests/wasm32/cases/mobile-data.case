@@ -1,0 +1,15 @@
+# mobile-data (mobile.c)
+args: mobile-data
+status: 0
+stdout:
+| A: c ! a
+| B: c ? b; b has 4 elements: 10 20 30 40
+| B: its clone is another array: yes; with 4 elements: 99 20 30 40
+| B: the first element of b is still 10
+| A: a is gone: yes
+| A: after the exchange a has 2 elements, the first is 221
+| A: MALLOC of 100 bytes gives memory: yes
+| A: MALLOC of 0 bytes gives none: yes
+| B: after the exchange b has 1 elements, the first is 111
+| B: a mobile copy of six bytes: hello
+| main: both have ended

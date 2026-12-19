@@ -1,0 +1,430 @@
+--
+--	webraster.occ -- a raster display in a web page
+--	Copyright (C) 2026 The Razor developers
+--
+--	This library is free software; you can redistribute it and/or
+--	modify it under the terms of the GNU Lesser General Public
+--	License as published by the Free Software Foundation, either
+--	version 2 of the License, or (at your option) any later version.
+--
+--	This library is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+--	Lesser General Public License for more details.
+--
+--	You should have received a copy of the GNU Lesser General Public
+--	License along with this library.  If not, see
+--	<http://www.gnu.org/licenses/>.
+--
+
+--** A raster display in a web page.
+--
+-- This module provides the raster display of the [@ref sdlraster] module
+-- for WebAssembly programs that run in a web page: the same processes with
+-- the same parameters, drawing to a canvas instead of an SDL window.  A
+-- program that is written for [@code sdlraster] (or [@code miniraster])
+-- is compiled unchanged; the modules of those names are provided as well
+-- and stand for this one.
+--
+-- The operations are [@ref raster.display], [@ref raster.display.simple],
+-- [@ref raster.shutdown], [@ref raster.clear] and
+-- [@code raster.convert.event]: those of the [@code sdlraster] module, with
+-- the same parameters, except that [@code raster.convert.event] takes a
+-- [@code DOM.EVENT] of a subscription with [@code DOM.EF.SDL] here.
+--
+-- It uses the ring pattern.
+-- [@code RASTER] arrays cycle around a ring of processes.
+-- One of the processes is [@ref raster.display] (or
+-- [@ref raster.display.simple]), which generates fresh rasters on startup,
+-- and draws rasters it receives to the display before passing them around
+-- the ring again.
+-- The other processes in the ring can do whatever they like to the rasters
+-- before passing them on.
+--
+-- To shut down the ring, a raster of height zero is sent around the
+-- ring, replacing one of the existing rasters.
+-- Each process passes it on and then exits, aside from the process that sent
+-- it which just waits to receive it again before exiting.
+-- (You can use [@ref raster.shutdown] to do this.)
+--
+-- The display is a box in the page with the title, a close box and the
+-- canvas.  A raster is shown at the next animation frame of the browser,
+-- and the display waits for that frame before it passes the raster on: a
+-- ring turns as fast as the screen is redrawn, and not at all while the
+-- page is hidden.
+--
+-- Input comes as [@code RASTER.EVENT] records with the key symbols,
+-- modifiers and buttons of SDL ([@code RASTER.KEY], [@code RASTER.MOD],
+-- [@code RASTER.BUTTON]).  Keys are those typed while the canvas has the
+-- keyboard: it takes it when the display is made and when it is clicked.
+-- A key that is held down is reported once.  The wheel is the buttons 4
+-- (away from the user) and 5, pressed and released at once.  The close box
+-- gives [@code RASTER.ET.QUIT]; [@code RASTER.ET.EXPOSE] never comes.
+--
+-- There is no display when the program is run from the command line: a
+-- program that starts one there is stopped, as it is by the SDL display
+-- where no window can be opened, after a line on its standard error stream
+-- that says why.
+--
+-- @module webraster
+
+--{{{  includes
+#INCLUDE "raster.module"
+#INCLUDE "canvas.module"
+--}}}
+
+--{{{  externals
+#PRAGMA EXTERNAL "PROC C.webraster.no.page () = 0"
+--}}}
+
+--  The comments of the operations for programs (raster.clear,
+--  raster.convert.event, raster.display, raster.shutdown and
+--  raster.display.simple) and of MAX.RASTERS are not marked for occamdoc.
+--  The names are those of the sdlraster module, occamdoc resolves a
+--  reference to the first declaration of a name that it finds in the whole
+--  tree, and it reads this directory before that module's: declared here,
+--  they would take the references that the documentation of sdlraster makes
+--  to its own operations.
+
+--{{{  constants
+-- The maximum number of initial rasters allowed in the ring.
+VAL INT MAX.RASTERS IS 256:
+--}}}
+
+--{{{  raster utilities
+--{{{  PROC raster.clear
+-- Clear a raster to a solid colour.
+PROC raster.clear (RASTER r, VAL INT colour)
+  SEQ y = 0 FOR SIZE r
+    SEQ x = 0 FOR SIZE r[y]
+      r[y][x] := colour
+:
+--}}}
+--}}}
+
+--{{{  PROC raster.one.place.buffer
+--* One-place raster buffer.
+-- @private
+PROC raster.one.place.buffer (CHAN RASTER in?, out!, VAL INT width, height)
+  INITIAL RASTER r IS MOBILE [height][width]INT:
+  SEQ
+    raster.clear (r, #000000)
+
+    WHILE (SIZE r) > 0
+      SEQ
+        out ! r
+        in ? r
+    out ! r
+:
+--}}}
+
+--{{{  PROC raster.convert.event
+-- Convert a [@code DOM.EVENT] into a [@code RASTER.EVENT].
+-- The event must come from a subscription with [@code DOM.EF.SDL], which
+-- makes the host report keys, modifiers and buttons as SDL numbers them.
+-- An event that has no counterpart gets the type -1.
+PROC raster.convert.event (VAL DOM.EVENT event, RESULT RASTER.EVENT ev)
+  --{{{  FUNCTION coordinate
+  -- a position can be outside the display while a button is held
+  INT16 FUNCTION coordinate (VAL INT v)
+    INT16 r:
+    VALOF
+      IF
+        v > (INT (MOSTPOS INT16))
+          r := MOSTPOS INT16
+        v < (INT (MOSTNEG INT16))
+          r := MOSTNEG INT16
+        TRUE
+          r := INT16 v
+      RESULT r
+  :
+  --}}}
+  SEQ
+    ev := [-1, 0, 0, 0, 0]
+    CASE event[type]
+      DOM.ET.QUIT
+        ev[type] := RASTER.ET.QUIT
+      DOM.ET.SHUTDOWN
+        ev[type] := RASTER.ET.SHUTDOWN
+      DOM.ET.KEYDOWN, DOM.ET.KEYUP
+        --{{{  keyboard event
+        SEQ
+          CASE event[type]
+            DOM.ET.KEYDOWN
+              ev[type] := RASTER.ET.KEYDOWN
+            DOM.ET.KEYUP
+              ev[type] := RASTER.ET.KEYUP
+          ev[id] := event[id]
+          ev[mod] := event[mod]
+        --}}}
+      DOM.ET.MOUSEBUTTONDOWN, DOM.ET.MOUSEBUTTONUP
+        --{{{  mouse button event
+        SEQ
+          CASE event[type]
+            DOM.ET.MOUSEBUTTONDOWN
+              ev[type] := RASTER.ET.MOUSEBUTTONDOWN
+            DOM.ET.MOUSEBUTTONUP
+              ev[type] := RASTER.ET.MOUSEBUTTONUP
+          ev[id] := event[id]
+          ev[mod] := event[mod]
+          ev[x] := coordinate (event[x])
+          ev[y] := coordinate (event[y])
+        --}}}
+      DOM.ET.MOUSEMOTION
+        --{{{  mouse motion event
+        SEQ
+          ev[type] := RASTER.ET.MOUSEMOTION
+          ev[x] := coordinate (event[x])
+          ev[y] := coordinate (event[y])
+        --}}}
+      ELSE
+        SKIP
+:
+--}}}
+
+--{{{  PROC raster.events
+--* Fetch the events of a display from its queue.
+-- @private
+PROC raster.events (VAL DOM.QUEUE queue, CHAN RASTER.EVENT out!)
+  INITIAL BOOL running IS TRUE:
+  WHILE running
+    DOM.EVENT event:
+    RASTER.EVENT ev:
+    SEQ
+      dom.wait.event (queue, event)
+      CASE event[type]
+        DOM.ET.WHEEL
+          --{{{  the wheel: a button pressed and released
+          IF
+            event[dy] = 0
+              SKIP
+            TRUE
+              DOM.EVENT button:
+              SEQ
+                button := event
+                IF
+                  event[dy] < 0
+                    button[id] := 4
+                  TRUE
+                    button[id] := 5
+                button[type] := DOM.ET.MOUSEBUTTONDOWN
+                raster.convert.event (button, ev)
+                out ! ev
+                button[type] := DOM.ET.MOUSEBUTTONUP
+                raster.convert.event (button, ev)
+                out ! ev
+          --}}}
+        DOM.ET.NAMED
+          --{{{  the close box
+          SEQ
+            ev := [RASTER.ET.QUIT, 0, 0, 0, 0]
+            out ! ev
+          --}}}
+        DOM.ET.SHUTDOWN
+          --{{{  shut down
+          SEQ
+            ev := [RASTER.ET.SHUTDOWN, 0, 0, 0, 0]
+            out ! ev
+            running := FALSE
+          --}}}
+        DOM.ET.KEYDOWN, DOM.ET.KEYUP, DOM.ET.MOUSEBUTTONDOWN, DOM.ET.MOUSEBUTTONUP, DOM.ET.MOUSEMOTION
+          --{{{  keys, buttons, motion
+          SEQ
+            raster.convert.event (event, ev)
+            out ! ev
+          --}}}
+        ELSE
+          SKIP
+:
+--}}}
+
+--{{{  PROC raster.display
+-- Raster display process.
+-- Generate a number of rasters on startup, and draw incoming rasters to the
+-- display. In addition, report any events received on the display.
+--
+-- This process provides [@code num.rasters + 1] places of buffering in the
+-- ring.
+--
+-- @param title Title of the display
+-- @param width Width of the display
+-- @param height Height of the display
+-- @param num.rasters Initial number of rasters to inject into the ring.
+--   This must be at least 1, and no more than [@ref MAX.RASTERS].
+-- @param in Raster input
+-- @param out Raster output
+-- @param events Input events.
+--   When it shuts down, the raster will send a [@code RASTER.ET.SHUTDOWN]
+--   event as its last message, so you know when to stop reading from this
+--   channel.
+PROC raster.display (VAL []BYTE title, VAL INT width, height, num.rasters,
+                 CHAN RASTER in?, out!, CHAN RASTER.EVENT events!)
+  DOM.NODE box, caption, label, close, canvas:
+  DOM.QUEUE queue:
+  SEQ
+    --{{{  initialise
+    ASSERT (num.rasters >= 1)
+    ASSERT (num.rasters <= MAX.RASTERS)
+
+    --{{{  no page, no display
+    BOOL page:
+    SEQ
+      dom.available (page)
+      IF
+        page
+          SKIP
+        TRUE
+          SEQ
+            C.webraster.no.page ()
+            STOP
+    --}}}
+
+    dom.add (DOM.STAGE, "div", "", box)
+    dom.set.attribute (box, "class", "razor-web-box razor-web-display")
+    dom.add (box, "div", "", caption)
+    dom.set.attribute (caption, "class", "razor-web-caption")
+    dom.add (caption, "span", title, label)
+    dom.set.attribute (label, "class", "razor-web-title")
+    dom.add (caption, "button", "x", close)
+    dom.set.attribute (close, "class", "razor-web-close")
+    dom.set.attribute (close, "type", "button")
+    dom.set.attribute (close, "title", "Close")
+    canvas.open (width, height, canvas)
+    dom.append (box, canvas)
+
+    dom.open.queue (queue)
+    -- keys: what they would do to the page is prevented, except for the
+    -- keys of the browser itself
+    VAL INT KEY.FLAGS IS (DOM.EF.SDL \/ DOM.EF.NO.REPEAT) \/ (DOM.EF.PREVENT.DEFAULT \/ DOM.EF.PLAIN.KEYS):
+    dom.listen (queue, canvas, DOM.ET.KEYDOWN \/ DOM.ET.KEYUP, KEY.FLAGS)
+    -- buttons: a click must still give the canvas the keyboard
+    VAL INT BUTTON.MASK IS (DOM.ET.MOUSEBUTTONDOWN \/ DOM.ET.MOUSEBUTTONUP) \/ DOM.ET.MOUSEMOTION:
+    dom.listen (queue, canvas, BUTTON.MASK, DOM.EF.SDL \/ DOM.EF.GRAB)
+    -- the wheel must not scroll the page, nor the right button open a menu
+    dom.listen (queue, canvas, DOM.ET.WHEEL, DOM.EF.SDL \/ DOM.EF.PREVENT.DEFAULT)
+    dom.listen.named (queue, canvas, "contextmenu", DOM.EF.PREVENT.DEFAULT \/ DOM.EF.DISCARD, 0)
+    dom.listen.named (queue, close, "click", 0, 0)
+    -- a click on the close box must not take the keyboard from the canvas
+    dom.listen.named (queue, close, "mousedown", DOM.EF.PREVENT.DEFAULT \/ DOM.EF.DISCARD, 0)
+    dom.invoke (canvas, "focus")
+    --}}}
+
+    [MAX.RASTERS - 1]CHAN RASTER cs:
+    PAR
+      --{{{  raster.one.place.buffers
+      PAR i = 0 FOR num.rasters - 1
+        raster.one.place.buffer (cs[i]?, cs[i + 1]!, width, height)
+      raster.one.place.buffer (cs[num.rasters - 1]?, out!, width, height)
+      --}}}
+      --{{{  event server
+      raster.events (queue, events!)
+      --}}}
+      --{{{  update display
+      SEQ
+        INITIAL BOOL running IS TRUE:
+        WHILE running
+          RASTER r:
+          SEQ
+            in ? r
+
+            IF
+              (SIZE r) = 0
+                running := FALSE
+              TRUE
+                --{{{  update screen
+                INT time:
+                SEQ
+                  canvas.put.raster (canvas, r, 0, 0)
+                  dom.next.frame (time)
+                --}}}
+
+            cs[0] ! r
+        dom.close.queue (queue)
+      --}}}
+
+    --{{{  shut down
+    dom.remove (box)
+    dom.release (canvas)
+    dom.release (close)
+    dom.release (label)
+    dom.release (caption)
+    dom.release (box)
+    --}}}
+:
+--}}}
+
+--{{{  PROC raster.shutdown
+-- Shut down a raster ring.
+-- You must have read a raster from the ring yourself before calling this.
+-- This outputs an empty raster, and then discards incoming rasters until the
+-- empty one's received again.
+PROC raster.shutdown (CHAN RASTER in?, out!)
+  INITIAL RASTER r IS MOBILE [0][0]INT:
+  SEQ
+    out ! r
+    INITIAL BOOL running IS TRUE:
+    WHILE running
+      SEQ
+        in ? r
+        running := (SIZE r) <> 0
+:
+--}}}
+
+--{{{  PROC raster.autoclose
+--* Respond to [@code RASTER.ET.QUIT] messages by shutting down the ring;
+-- otherwise just pass rasters through.
+-- @private
+PROC raster.autoclose (CHAN RASTER in?, out!, CHAN RASTER.EVENT events?)
+  INITIAL BOOL running IS TRUE:
+  INITIAL BOOL quitting IS FALSE:
+  WHILE running
+    PRI ALT
+      RASTER.EVENT ev:
+      events ? ev
+        --{{{  event coming in
+        CASE ev[type]
+          RASTER.ET.QUIT
+            quitting := TRUE
+          ELSE
+            SKIP
+        --}}}
+      RASTER r:
+      in ? r
+        --{{{  raster coming in
+        IF
+          quitting
+            --{{{  shut the ring down (nobody is left to take this raster)
+            SEQ
+              PAR
+                raster.shutdown (in?, out!)
+                --{{{  wait for the final event
+                INITIAL BOOL waiting IS TRUE:
+                WHILE waiting
+                  RASTER.EVENT ev:
+                  SEQ
+                    events ? ev
+                    waiting := ev[type] <> RASTER.ET.SHUTDOWN
+                --}}}
+              running := FALSE
+            --}}}
+          TRUE
+            SEQ
+              running := (SIZE r) <> 0
+              out ! r
+        --}}}
+:
+--}}}
+
+--{{{  PROC raster.display.simple
+-- Simple interface for programs that don't need to handle events.
+-- This automatically shuts down the ring when the close box of the display
+-- is clicked; otherwise it behaves like [@ref raster.display].
+PROC raster.display.simple (VAL []BYTE title, VAL INT width, height, num.buffers,
+                        CHAN RASTER in?, out!)
+  CHAN RASTER.EVENT events:
+  CHAN RASTER thru:
+  PAR
+    raster.display (title, width, height, num.buffers, in?, thru!, events!)
+    raster.autoclose (thru?, out!, events?)
+:
+--}}}

@@ -1,0 +1,30 @@
+--
+--	screen.occ -- cursor movement, erasing and colours as the course
+--	library writes them
+--
+#INCLUDE "course.module"
+#INCLUDE "shared_screen.module"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  SEQ
+    erase.screen (scr!)
+    cursor.x.y (1, 1, scr!)
+    out.string ("0123456789", 0, scr!)
+    cursor.x.y (4, 1, scr!)
+    out.string ("XY", 0, scr!)
+    cursor.x.y (1, 2, scr!)
+    out.string ("second line", 0, scr!)
+    cursor.x.y (8, 2, scr!)
+    erase.eol (scr!)
+    cursor.x.y (3, 4, scr!)
+    fg.col (red, scr!)
+    out.string ("red", 0, scr!)
+    fg.col (default, scr!)
+    out.string (" plain", 0, scr!)
+    cursor.down (2, scr!)
+    cursor.left (5, scr!)
+    out.string ("moved", 0, scr!)
+    pos.int (20, 3, 42, 5, scr!)
+    cursor.x.y (1, 8, scr!)
+    out.string ("end*n", 0, scr!)
+:

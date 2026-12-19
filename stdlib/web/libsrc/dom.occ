@@ -1,0 +1,707 @@
+--
+--	dom.occ -- the page that a WebAssembly program runs in
+--	Copyright (C) 2026 The Razor developers
+--
+--	This library is free software; you can redistribute it and/or
+--	modify it under the terms of the GNU Lesser General Public
+--	License as published by the Free Software Foundation, either
+--	version 2 of the License, or (at your option) any later version.
+--
+--	This library is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+--	Lesser General Public License for more details.
+--
+--	You should have received a copy of the GNU Lesser General Public
+--	License along with this library.  If not, see
+--	<http://www.gnu.org/licenses/>.
+--
+
+--** The page that a WebAssembly program runs in.
+--
+-- A program that was compiled for WebAssembly and is run in a web page (see
+-- [@code razor --html]) can work with the document of that page: find and
+-- make elements, read and change them, and be told what the user does with
+-- them.
+--
+-- Elements are referred to by handles ([@ref DOM.NODE]).  A few operations
+-- are wrapped for convenience; everything else is reached with the
+-- operations on properties and methods, which take the names that the
+-- browser uses ([@ref dom.get.string], [@ref dom.call]).
+--
+-- Events are collected by the host in a queue ([@ref dom.open.queue],
+-- [@ref dom.listen]) and come to the program as [@ref DOM.EVENT] records,
+-- either one at a time ([@ref dom.wait.event]) or on a channel
+-- ([@ref dom.pump], [@ref dom.events]).  A process that waits for an event
+-- uses no processor time, and a program in which all processes wait for
+-- events is not deadlocked.
+--
+-- There is no page when the program is run from the command line:
+-- [@ref dom.available] says which it is, and a program must not use anything
+-- else of this module when the answer is no (the first such call ends the
+-- program with a message of the host).
+--
+-- Time is not part of this module: use a [@code TIMER].
+--
+-- @module dom
+
+#INCLUDE "dom.inc"
+
+--{{{  externals
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.caps (RESULT INT caps) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.release (VAL DOM.NODE node) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.valid (VAL DOM.NODE node, RESULT INT valid) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.same (VAL DOM.NODE a, b, RESULT INT same) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.error.count (RESULT INT count) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.error.text (RESULT INT length) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.take.string ([]BYTE buffer) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.find (VAL DOM.NODE parent, VAL []BYTE selector, RESULT DOM.NODE node) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.create (VAL []BYTE tag, RESULT DOM.NODE node) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.add (VAL DOM.NODE parent, VAL []BYTE tag, text, RESULT DOM.NODE node) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.append (VAL DOM.NODE parent, child) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.insert.before (VAL DOM.NODE parent, child, before) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.remove (VAL DOM.NODE node) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.set.attribute (VAL DOM.NODE node, VAL []BYTE name, value) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.get.attribute (VAL DOM.NODE node, VAL []BYTE name, RESULT INT length) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.remove.attribute (VAL DOM.NODE node, VAL []BYTE name) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.set.style (VAL DOM.NODE node, VAL []BYTE property, value) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.get.style (VAL DOM.NODE node, VAL []BYTE property, RESULT INT length) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.get.string (VAL DOM.NODE object, VAL []BYTE property, RESULT INT length) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.set.string (VAL DOM.NODE object, VAL []BYTE property, value) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.get.int (VAL DOM.NODE object, VAL []BYTE property, RESULT INT value) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.set.int (VAL DOM.NODE object, VAL []BYTE property, VAL INT value) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.get.real (VAL DOM.NODE object, VAL []BYTE property, RESULT REAL64 value) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.set.real (VAL DOM.NODE object, VAL []BYTE property, VAL REAL64 value) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.get.bool (VAL DOM.NODE object, VAL []BYTE property, RESULT INT value) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.set.bool (VAL DOM.NODE object, VAL []BYTE property, VAL INT value) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.get.node (VAL DOM.NODE object, VAL []BYTE property, RESULT DOM.NODE value) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.set.node (VAL DOM.NODE object, VAL []BYTE property, VAL DOM.NODE value) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.new.string (VAL []BYTE text, RESULT DOM.NODE value) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.new.number (VAL REAL64 number, RESULT DOM.NODE value) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.call (VAL DOM.NODE object, VAL []BYTE method, VAL []DOM.NODE arguments, VAL INT want.result, RESULT DOM.NODE result) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.call.string (VAL DOM.NODE object, VAL []BYTE method, argument) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.call.numbers (VAL DOM.NODE object, VAL []BYTE method, VAL []REAL64 arguments) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.open.queue (RESULT DOM.QUEUE queue) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.close.queue (VAL DOM.QUEUE queue) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.listen (VAL DOM.QUEUE queue, VAL DOM.NODE node, VAL INT mask, flags) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.listen.named (VAL DOM.QUEUE queue, VAL DOM.NODE node, VAL []BYTE name, VAL INT flags, id) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.unlisten (VAL DOM.QUEUE queue, VAL DOM.NODE node) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.dom.poll.event (VAL DOM.QUEUE queue, RESULT DOM.EVENT event, RESULT INT got) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC B.dom.wait.event (VAL DOM.QUEUE queue, RESULT DOM.EVENT event) = 3"
+--* @private
+#PRAGMA EXTERNAL "PROC B.dom.wait.frame (RESULT INT frame, time) = 3"
+--}}}
+
+--{{{  the host
+--{{{  PROC dom.available
+--* Ask whether there is a page.
+-- @param available [@code TRUE] in a web page, [@code FALSE] when the
+--   program is run from the command line.  Nothing else of this module
+--   may be used then.
+PROC dom.available (RESULT BOOL available)
+  INT caps:
+  SEQ
+    C.dom.caps (caps)
+    available := (caps /\ 1) <> 0
+:
+--}}}
+--{{{  PROC dom.error.count
+--* Get the number of operations that have failed.
+-- An operation fails when it is given [@ref DOM.NULL] or a handle that has
+-- been released, or when the browser refuses it (a selector that cannot be
+-- parsed, a method that does not exist).  A failed operation does nothing
+-- and gives [@ref DOM.NULL], zero, [@code FALSE] or no text; the browser's
+-- console shows the first failures.
+-- @param count How many operations have failed since the program started
+PROC dom.error.count (RESULT INT count)
+  C.dom.error.count (count)
+:
+--}}}
+--{{{  PROC dom.error.text
+--* Get the description of the most recent failure.
+-- @param text What failed and why; empty if nothing has
+PROC dom.error.text (RESULT MOBILE []BYTE text)
+  INT length:
+  SEQ
+    C.dom.error.text (length)
+    text := MOBILE [length]BYTE
+    C.dom.take.string (text)
+:
+--}}}
+--}}}
+--{{{  handles
+--{{{  PROC dom.release
+--* Give a handle back.
+-- The handle is not valid afterwards, and what was subscribed to with it
+-- is no longer reported.  What it referred to is not affected: an element
+-- stays in the document.  Releasing [@ref DOM.NULL], one of the well-known
+-- handles or a handle that was released before does nothing.
+-- @param node The handle
+PROC dom.release (VAL DOM.NODE node)
+  C.dom.release (node)
+:
+--}}}
+--{{{  PROC dom.valid
+--* Ask whether a handle can be used.
+-- @param node The handle
+-- @param valid [@code FALSE] for [@ref DOM.NULL] and for a handle that has
+--   been released
+PROC dom.valid (VAL DOM.NODE node, RESULT BOOL valid)
+  INT v:
+  SEQ
+    C.dom.valid (node, v)
+    valid := v <> 0
+:
+--}}}
+--{{{  PROC dom.same
+--* Ask whether two handles refer to the same thing.
+-- Every operation that gives a handle gives a new one, so the same element
+-- can have several.
+-- @param a, b The handles
+-- @param same [@code TRUE] if both are valid and refer to the same thing
+PROC dom.same (VAL DOM.NODE a, b, RESULT BOOL same)
+  INT v:
+  SEQ
+    C.dom.same (a, b, v)
+    same := v <> 0
+:
+--}}}
+--}}}
+--{{{  the document
+--{{{  PROC dom.find
+--* Find an element of the document.
+-- @param selector A CSS selector, such as [@code "#name"] or
+--   [@code "form input[type=text]"]
+-- @param node The first element that matches, or [@ref DOM.NULL]
+PROC dom.find (VAL []BYTE selector, RESULT DOM.NODE node)
+  C.dom.find (DOM.DOCUMENT, selector, node)
+:
+--}}}
+--{{{  PROC dom.find.in
+--* Find an element inside another.
+-- @param parent Where to look
+-- @param selector A CSS selector
+-- @param node The first element inside [@code parent] that matches, or
+--   [@ref DOM.NULL]
+PROC dom.find.in (VAL DOM.NODE parent, VAL []BYTE selector, RESULT DOM.NODE node)
+  C.dom.find (parent, selector, node)
+:
+--}}}
+--{{{  PROC dom.create
+--* Make an element.
+-- It is not part of the document until it is put somewhere
+-- ([@ref dom.append], [@ref dom.insert.before]).
+-- @param tag The kind of element, such as [@code "div"] or [@code "button"]
+-- @param node The new element
+PROC dom.create (VAL []BYTE tag, RESULT DOM.NODE node)
+  C.dom.create (tag, node)
+:
+--}}}
+--{{{  PROC dom.add
+--* Make an element with a text in it and put it at the end of another.
+-- @param parent The element that gets the new one as its last child
+-- @param tag The kind of element
+-- @param text Its text (may be empty)
+-- @param node The new element
+PROC dom.add (VAL DOM.NODE parent, VAL []BYTE tag, text, RESULT DOM.NODE node)
+  C.dom.add (parent, tag, text, node)
+:
+--}}}
+--{{{  PROC dom.append
+--* Put a node at the end of another.
+-- A node that is somewhere in the document already is moved.
+-- @param parent The node that gets the child
+-- @param child The node that becomes the last child of [@code parent]
+PROC dom.append (VAL DOM.NODE parent, child)
+  C.dom.append (parent, child)
+:
+--}}}
+--{{{  PROC dom.insert.before
+--* Put a node in front of one of the children of another.
+-- @param parent The node that gets the child
+-- @param child The node to put there (it is moved if it is in the document)
+-- @param before The child of [@code parent] that [@code child] goes in
+--   front of; [@ref DOM.NULL] puts it at the end
+PROC dom.insert.before (VAL DOM.NODE parent, child, before)
+  C.dom.insert.before (parent, child, before)
+:
+--}}}
+--{{{  PROC dom.remove
+--* Take a node out of the document.
+-- The handle stays valid, and the node can be put back.
+-- @param node The node
+PROC dom.remove (VAL DOM.NODE node)
+  C.dom.remove (node)
+:
+--}}}
+--{{{  PROC dom.set.attribute
+--* Set an attribute of an element.
+-- @param node The element
+-- @param name The name of the attribute, such as [@code "class"]
+-- @param value Its new value
+PROC dom.set.attribute (VAL DOM.NODE node, VAL []BYTE name, value)
+  C.dom.set.attribute (node, name, value)
+:
+--}}}
+--{{{  PROC dom.get.attribute
+--* Get an attribute of an element.
+-- @param node The element
+-- @param name The name of the attribute
+-- @param value Its value; empty if the element has no such attribute
+PROC dom.get.attribute (VAL DOM.NODE node, VAL []BYTE name, RESULT MOBILE []BYTE value)
+  INT length:
+  SEQ
+    C.dom.get.attribute (node, name, length)
+    value := MOBILE [length]BYTE
+    C.dom.take.string (value)
+:
+--}}}
+--{{{  PROC dom.remove.attribute
+--* Remove an attribute from an element.
+-- @param node The element
+-- @param name The name of the attribute
+PROC dom.remove.attribute (VAL DOM.NODE node, VAL []BYTE name)
+  C.dom.remove.attribute (node, name)
+:
+--}}}
+--{{{  PROC dom.set.style
+--* Set a style property of an element.
+-- @param node The element
+-- @param property The CSS name of the property, such as
+--   [@code "background-color"]
+-- @param value Its new value, such as [@code "#ffcc00"]; empty to remove
+--   the property from the element
+PROC dom.set.style (VAL DOM.NODE node, VAL []BYTE property, value)
+  C.dom.set.style (node, property, value)
+:
+--}}}
+--{{{  PROC dom.get.style
+--* Get a style property of an element as the browser has worked it out.
+-- This is the computed value, with the style sheets of the page applied,
+-- whether or not the property has been set on the element.
+-- @param node The element
+-- @param property The CSS name of the property
+-- @param value Its value, such as [@code "rgb(255, 204, 0)"]
+PROC dom.get.style (VAL DOM.NODE node, VAL []BYTE property, RESULT MOBILE []BYTE value)
+  INT length:
+  SEQ
+    C.dom.get.style (node, property, length)
+    value := MOBILE [length]BYTE
+    C.dom.take.string (value)
+:
+--}}}
+--{{{  PROC dom.set.text
+--* Set the text of a node.
+-- Whatever the node contained is replaced by the text.
+-- @param node The node
+-- @param text Its new text
+PROC dom.set.text (VAL DOM.NODE node, VAL []BYTE text)
+  C.dom.set.string (node, "textContent", text)
+:
+--}}}
+--{{{  PROC dom.get.text
+--* Get the text of a node and of everything inside it.
+-- @param node The node
+-- @param text Its text
+PROC dom.get.text (VAL DOM.NODE node, RESULT MOBILE []BYTE text)
+  INT length:
+  SEQ
+    C.dom.get.string (node, "textContent", length)
+    text := MOBILE [length]BYTE
+    C.dom.take.string (text)
+:
+--}}}
+--}}}
+--{{{  properties
+--{{{  PROC dom.get.string
+--* Get a property as text.
+-- This and the operations after it work on any value that has a handle,
+-- with the names that the browser uses.  A name may be a path:
+-- [@code "style.color"] is the property [@code color] of the property
+-- [@code style].  The empty name stands for the value itself, which is how
+-- the result of [@ref dom.call] is read.
+-- @param object The value
+-- @param property The name of the property, such as [@code "value"]
+-- @param value The property as text; empty if there is none
+PROC dom.get.string (VAL DOM.NODE object, VAL []BYTE property, RESULT MOBILE []BYTE value)
+  INT length:
+  SEQ
+    C.dom.get.string (object, property, length)
+    value := MOBILE [length]BYTE
+    C.dom.take.string (value)
+:
+--}}}
+--{{{  PROC dom.set.string
+--* Set a property to a text.
+-- @param object The value
+-- @param property The name of the property (see [@ref dom.get.string])
+-- @param value The text
+PROC dom.set.string (VAL DOM.NODE object, VAL []BYTE property, value)
+  C.dom.set.string (object, property, value)
+:
+--}}}
+--{{{  PROC dom.get.int
+--* Get a property as an integer.
+-- @param object The value
+-- @param property The name of the property (see [@ref dom.get.string])
+-- @param value The property as a number, rounded towards zero and limited
+--   to the range of [@code INT]; zero if it is not a number
+PROC dom.get.int (VAL DOM.NODE object, VAL []BYTE property, RESULT INT value)
+  C.dom.get.int (object, property, value)
+:
+--}}}
+--{{{  PROC dom.set.int
+--* Set a property to an integer.
+-- @param object The value
+-- @param property The name of the property (see [@ref dom.get.string])
+-- @param value The number
+PROC dom.set.int (VAL DOM.NODE object, VAL []BYTE property, VAL INT value)
+  C.dom.set.int (object, property, value)
+:
+--}}}
+--{{{  PROC dom.get.real
+--* Get a property as a real number.
+-- @param object The value
+-- @param property The name of the property (see [@ref dom.get.string])
+-- @param value The property as a number; zero if it is not a number
+PROC dom.get.real (VAL DOM.NODE object, VAL []BYTE property, RESULT REAL64 value)
+  C.dom.get.real (object, property, value)
+:
+--}}}
+--{{{  PROC dom.set.real
+--* Set a property to a real number.
+-- @param object The value
+-- @param property The name of the property (see [@ref dom.get.string])
+-- @param value The number
+PROC dom.set.real (VAL DOM.NODE object, VAL []BYTE property, VAL REAL64 value)
+  C.dom.set.real (object, property, value)
+:
+--}}}
+--{{{  PROC dom.get.bool
+--* Get a property as a truth value.
+-- @param object The value
+-- @param property The name of the property (see [@ref dom.get.string])
+-- @param value [@code TRUE] if the property is what the browser takes for
+--   true: anything but false, zero, the empty text and nothing at all
+PROC dom.get.bool (VAL DOM.NODE object, VAL []BYTE property, RESULT BOOL value)
+  INT v:
+  SEQ
+    C.dom.get.bool (object, property, v)
+    value := v <> 0
+:
+--}}}
+--{{{  PROC dom.set.bool
+--* Set a property to a truth value.
+-- @param object The value
+-- @param property The name of the property (see [@ref dom.get.string])
+-- @param value The truth value
+PROC dom.set.bool (VAL DOM.NODE object, VAL []BYTE property, VAL BOOL value)
+  C.dom.set.bool (object, property, INT value)
+:
+--}}}
+--{{{  PROC dom.get.node
+--* Get a handle of a property.
+-- @param object The value
+-- @param property The name of the property (see [@ref dom.get.string]),
+--   such as [@code "parentNode"] or [@code "firstElementChild"]
+-- @param value A new handle of the property, to be released when it is no
+--   longer needed; [@ref DOM.NULL] if there is no such property
+PROC dom.get.node (VAL DOM.NODE object, VAL []BYTE property, RESULT DOM.NODE value)
+  C.dom.get.node (object, property, value)
+:
+--}}}
+--{{{  PROC dom.set.node
+--* Set a property to what a handle refers to.
+-- @param object The value
+-- @param property The name of the property (see [@ref dom.get.string])
+-- @param value The handle; [@ref DOM.NULL] sets the property to nothing
+PROC dom.set.node (VAL DOM.NODE object, VAL []BYTE property, VAL DOM.NODE value)
+  C.dom.set.node (object, property, value)
+:
+--}}}
+--}}}
+--{{{  methods
+--{{{  PROC dom.new.string
+--* Make a text value, to be an argument of [@ref dom.call].
+-- @param text The text
+-- @param value A handle of the text, to be released after use
+PROC dom.new.string (VAL []BYTE text, RESULT DOM.NODE value)
+  C.dom.new.string (text, value)
+:
+--}}}
+--{{{  PROC dom.new.number
+--* Make a number value, to be an argument of [@ref dom.call].
+-- A method that expects a truth value takes zero for false and any other
+-- number for true.
+-- @param number The number
+-- @param value A handle of the number, to be released after use
+PROC dom.new.number (VAL REAL64 number, RESULT DOM.NODE value)
+  C.dom.new.number (number, value)
+:
+--}}}
+--{{{  PROC dom.call
+--* Call a method.
+-- @param object The value whose method is called
+-- @param method The name of the method, which may be a path as for
+--   properties ([@code "classList.add"])
+-- @param arguments The arguments, as handles: elements and other values
+--   that the program has handles of, texts ([@ref dom.new.string]) and
+--   numbers ([@ref dom.new.number]).  [@ref DOM.NULL] is an argument that
+--   is nothing ([@code null]); [@ref DOM.NO.ARGUMENTS] is no argument at
+--   all.
+-- @param result A new handle of what the method returned, to be read with
+--   the property operations and the empty name and to be released;
+--   [@ref DOM.NULL] if it returned nothing
+PROC dom.call (VAL DOM.NODE object, VAL []BYTE method, VAL []DOM.NODE arguments, RESULT DOM.NODE result)
+  C.dom.call (object, method, arguments, 1, result)
+:
+--}}}
+--{{{  PROC dom.invoke
+--* Call a method that needs no arguments, and ignore what it returns.
+-- @param object The value whose method is called
+-- @param method The name of the method, such as [@code "focus"]
+PROC dom.invoke (VAL DOM.NODE object, VAL []BYTE method)
+  DOM.NODE result:
+  C.dom.call (object, method, DOM.NO.ARGUMENTS, 0, result)
+:
+--}}}
+--{{{  PROC dom.invoke.string
+--* Call a method with one text as its argument, and ignore what it returns.
+-- @param object The value whose method is called
+-- @param method The name of the method, such as [@code "classList.add"]
+-- @param argument The text
+PROC dom.invoke.string (VAL DOM.NODE object, VAL []BYTE method, argument)
+  C.dom.call.string (object, method, argument)
+:
+--}}}
+--{{{  PROC dom.invoke.numbers
+--* Call a method with numbers as its arguments, and ignore what it returns.
+-- @param object The value whose method is called
+-- @param method The name of the method, such as [@code "scrollTo"]
+-- @param arguments The numbers
+PROC dom.invoke.numbers (VAL DOM.NODE object, VAL []BYTE method, VAL []REAL64 arguments)
+  C.dom.call.numbers (object, method, arguments)
+:
+--}}}
+--}}}
+--{{{  events
+--{{{  PROC dom.open.queue
+--* Make a queue of events.
+-- The host puts the events that are subscribed to into the queue as they
+-- happen, and the program takes them out.  A queue holds 256 events: when
+-- it is full, further events are dropped and a [@ref DOM.ET.OVERFLOW] event
+-- says how many.  Movements of the mouse that have not been taken yet are
+-- merged into one.
+-- @param queue The new queue
+PROC dom.open.queue (RESULT DOM.QUEUE queue)
+  C.dom.open.queue (queue)
+:
+--}}}
+--{{{  PROC dom.close.queue
+--* Close a queue.
+-- Its subscriptions end.  The events that it still holds can be taken, and
+-- after them comes a [@ref DOM.ET.SHUTDOWN] event, which also ends a process
+-- that is waiting for an event of this queue.
+-- @param queue The queue
+PROC dom.close.queue (VAL DOM.QUEUE queue)
+  C.dom.close.queue (queue)
+:
+--}}}
+--{{{  PROC dom.listen
+--* Subscribe to events of a node.
+-- @param queue The queue that gets the events
+-- @param node The node; [@ref DOM.WINDOW] or [@ref DOM.DOCUMENT] for events
+--   wherever they happen in the page.  The events carry this handle as
+--   their [@code target].
+-- @param mask The events wanted: [@ref DOM.ET] values (from
+--   [@ref DOM.ET.KEYDOWN] to [@ref DOM.ET.CLICK]) combined with
+--   [@code \/]
+-- @param flags What the host is to do with each event when it happens:
+--   [@ref DOM.EF] values combined with [@code \/], or zero
+PROC dom.listen (VAL DOM.QUEUE queue, VAL DOM.NODE node, VAL INT mask, flags)
+  C.dom.listen (queue, node, mask, flags)
+:
+--}}}
+--{{{  PROC dom.listen.named
+--* Subscribe to an event of a node by the name that the browser has for it.
+-- The events arrive with the type [@ref DOM.ET.NAMED] and the given
+-- [@code id]; position, buttons and modifiers are filled in when the event
+-- has them.
+-- @param queue The queue that gets the events
+-- @param node The node
+-- @param name The name of the event, such as [@code "dblclick"] or
+--   [@code "submit"]
+-- @param flags [@ref DOM.EF] values combined with [@code \/], or zero
+-- @param id A number to recognise the events by.  With
+--   [@ref DOM.EF.KEY.FILTER] it is the key wanted.
+PROC dom.listen.named (VAL DOM.QUEUE queue, VAL DOM.NODE node, VAL []BYTE name, VAL INT flags, id)
+  C.dom.listen.named (queue, node, name, flags, id)
+:
+--}}}
+--{{{  PROC dom.unlisten
+--* End the subscriptions of a queue that were made with a handle.
+-- Events that are in the queue already stay there.
+-- @param queue The queue
+-- @param node The handle that was given to [@ref dom.listen] or
+--   [@ref dom.listen.named]
+PROC dom.unlisten (VAL DOM.QUEUE queue, VAL DOM.NODE node)
+  C.dom.unlisten (queue, node)
+:
+--}}}
+--{{{  PROC dom.wait.event
+--* Wait for the next event of a queue.
+-- Only the calling process waits; the others run.
+-- @param queue The queue.  For a queue that has been closed, and for
+--   something that is no queue, the event is [@ref DOM.ET.SHUTDOWN].
+-- @param event The event
+PROC dom.wait.event (VAL DOM.QUEUE queue, RESULT DOM.EVENT event)
+  B.dom.wait.event (queue, event)
+:
+--}}}
+--{{{  PROC dom.poll.event
+--* Take the next event of a queue if there is one.
+-- @param queue The queue
+-- @param got Whether there was an event
+-- @param event The event, if [@code got]
+PROC dom.poll.event (VAL DOM.QUEUE queue, RESULT BOOL got, RESULT DOM.EVENT event)
+  INT g:
+  SEQ
+    C.dom.poll.event (queue, event, g)
+    got := g <> 0
+:
+--}}}
+--{{{  PROC dom.pump
+--* Send the events of a queue down a channel.
+-- This process ends when the queue has been closed
+-- ([@ref dom.close.queue]), after it has sent the [@ref DOM.ET.SHUTDOWN]
+-- event; whoever reads the channel must take the events up to that one.
+-- @param queue The queue
+-- @param out The events, in the order in which they happened
+PROC dom.pump (VAL DOM.QUEUE queue, CHAN DOM.EVENT out!)
+  INITIAL BOOL running IS TRUE:
+  WHILE running
+    DOM.EVENT event:
+    SEQ
+      B.dom.wait.event (queue, event)
+      out ! event
+      running := event[type] <> DOM.ET.SHUTDOWN
+:
+--}}}
+--{{{  PROC dom.events
+--* Report events of a node on a channel.
+-- This is a queue of its own, a subscription and [@ref dom.pump] in one
+-- process.  The subscription is made when the process starts to run: an
+-- event that another process of the same [@code PAR] causes at once (a
+-- click or a focus by the program itself) is reported or not, depending
+-- on which of the two runs first.  Where none may be missed, open the
+-- queue and subscribe ([@ref dom.open.queue], [@ref dom.listen]) in a
+-- [@code SEQ] before the [@code PAR], and run [@ref dom.pump] in it.
+-- @param node The node (see [@ref dom.listen])
+-- @param mask The events wanted (see [@ref dom.listen])
+-- @param flags What the host is to do with each event (see
+--   [@ref dom.listen])
+-- @param out The events.  The last one is [@ref DOM.ET.SHUTDOWN].
+-- @param kill Any value ends the process: it sends what is still in its
+--   queue and the [@ref DOM.ET.SHUTDOWN] event, which must be taken.
+PROC dom.events (VAL DOM.NODE node, VAL INT mask, flags, CHAN DOM.EVENT out!, CHAN BOOL kill?)
+  DOM.QUEUE queue:
+  SEQ
+    C.dom.open.queue (queue)
+    C.dom.listen (queue, node, mask, flags)
+    PAR
+      dom.pump (queue, out!)
+      BOOL any:
+      SEQ
+        kill ? any
+        C.dom.close.queue (queue)
+:
+--}}}
+--{{{  PROC dom.mouse.decoder
+--* Turn events into the messages of [@ref DOM.MOUSE].
+-- Events that have nothing to do with the mouse are dropped.  The process
+-- ends when it has passed on the shutdown.
+-- @param in Events, as [@ref dom.events] or [@ref dom.pump] send them
+-- @param out What the mouse does
+PROC dom.mouse.decoder (CHAN DOM.EVENT in?, CHAN DOM.MOUSE out!)
+  INITIAL BOOL running IS TRUE:
+  WHILE running
+    DOM.EVENT event:
+    SEQ
+      in ? event
+      CASE event[type]
+        DOM.ET.MOUSEMOTION
+          out ! mouse.move; event[x]; event[y]; event[buttons]
+        DOM.ET.MOUSEBUTTONDOWN
+          out ! mouse.down; event[id]; event[x]; event[y]; event[mod]
+        DOM.ET.MOUSEBUTTONUP
+          out ! mouse.up; event[id]; event[x]; event[y]; event[mod]
+        DOM.ET.WHEEL
+          out ! mouse.wheel; event[dx]; event[dy]; event[x]; event[y]
+        DOM.ET.ENTER
+          out ! mouse.enter
+        DOM.ET.LEAVE
+          out ! mouse.leave
+        DOM.ET.SHUTDOWN
+          SEQ
+            out ! mouse.shutdown
+            running := FALSE
+        ELSE
+          SKIP
+:
+--}}}
+--}}}
+--{{{  animation frames
+--{{{  PROC dom.next.frame
+--* Wait until the browser is about to draw the page again.
+-- This is the pace for anything that moves: usually sixty times a second,
+-- and not at all while the page cannot be seen.  Every frame began later
+-- than the one before: [@code time] grows from one call to the next, on
+-- the clock that the times of events are on.
+-- @param time When the frame began, in milliseconds since the page was
+--   loaded
+PROC dom.next.frame (RESULT INT time)
+  INT frame:
+  B.dom.wait.frame (frame, time)
+:
+--}}}
+--}}}

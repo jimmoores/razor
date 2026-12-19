@@ -1,0 +1,26 @@
+--
+--	nfwtick.occ -- built with tranx86's --nfw: the top-level process does
+--	not wait for the process it has FORKed, which ticks for ever; the
+--	program ends when the top-level process has ended
+--
+#INCLUDE "say.inc"
+
+PROC ticker (SHARED CHAN BYTE out!)
+  TIMER tim:
+  INT t:
+  SEQ
+    tim ? t
+    WHILE TRUE
+      SEQ
+        t := t PLUS 100000
+        tim ? AFTER t
+        CLAIM out!
+          say ("tick*n", out!)
+:
+
+PROC main (CHAN BYTE kyb?, SHARED CHAN BYTE scr!, CHAN BYTE err!)
+  SEQ
+    FORK ticker (scr!)
+    CLAIM scr!
+      say ("main ends*n", scr!)
+:

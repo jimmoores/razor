@@ -1,0 +1,260 @@
+--
+--	terminal.occ -- a program for a terminal, as it runs in a web page
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+
+--** A program for a terminal.
+--
+-- Nothing in this program knows about web pages: it reads its keyboard
+-- channel, writes to its screen channel and moves the cursor with the
+-- operations of the course library, like any program for a terminal.  In a
+-- web page the terminal is the one of the page; from the command line it
+-- is the terminal that the program was started in.
+--
+-- The arrow keys move a marker in a field, a counter counts the ticks of a
+-- clock that is a process of its own, the last key is shown, and
+-- [@code q] ends the program.
+
+#INCLUDE "course.module"
+
+--{{{  what is where on the screen (columns and rows count from one)
+VAL INT TICKS.ROW IS 3:
+VAL INT KEY.ROW IS 4:
+VAL INT FIELD.COLUMN IS 4:
+VAL INT FIELD.ROW IS 6:
+VAL INT FIELD.WIDTH IS 30:
+VAL INT FIELD.HEIGHT IS 8:
+VAL INT PLACE.ROW IS 17:
+VAL INT END.ROW IS 19:
+--}}}
+
+--{{{  PROTOCOL COMMAND
+--* What the display is asked to show.
+PROTOCOL COMMAND
+  CASE
+    --* Move the marker: columns to the right; rows down.
+    move; INT; INT
+    --* A key that is not an arrow.
+    key; BYTE
+    --* The clock has ticked: how often so far.
+    tick; INT
+    --* The clock has stopped: nothing more comes from it.
+    stopped
+    --* End the program.
+    quit
+:
+--}}}
+
+--{{{  PROC clock
+--* Count fifths of a second, until told to stop.
+PROC clock (CHAN BOOL stop?, CHAN COMMAND out!)
+  VAL INT PERIOD IS 200000:
+  TIMER tim:
+  INT t:
+  INITIAL INT ticks IS 0:
+  INITIAL BOOL running IS TRUE:
+  SEQ
+    tim ? t
+    WHILE running
+      PRI ALT
+        BOOL any:
+        stop ? any
+          running := FALSE
+        tim ? AFTER t PLUS PERIOD
+          SEQ
+            tim ? t
+            ticks := ticks + 1
+            out ! tick; ticks
+    out ! stopped
+:
+--}}}
+--{{{  PROC keys
+--* Turn the bytes of the keyboard into commands.
+-- An arrow key arrives as three bytes: escape, [@code [], and a letter
+-- from [@code A] to [@code D].
+PROC keys (CHAN BYTE in?, CHAN COMMAND out!)
+  VAL BYTE ESCAPE IS 27:
+  INITIAL BOOL running IS TRUE:
+  WHILE running
+    BYTE ch:
+    SEQ
+      in ? ch
+      IF
+        ch = 'q'
+          SEQ
+            out ! quit
+            running := FALSE
+        ch = ESCAPE
+          --{{{  an arrow, or the escape key itself
+          TIMER tim:
+          INT t:
+          SEQ
+            tim ? t
+            PRI ALT
+              in ? ch
+                IF
+                  ch = '['
+                    SEQ
+                      in ? ch
+                      CASE ch
+                        'A'
+                          out ! move; 0; -1
+                        'B'
+                          out ! move; 0; 1
+                        'C'
+                          out ! move; 1; 0
+                        'D'
+                          out ! move; -1; 0
+                        ELSE
+                          SKIP
+                  TRUE
+                    out ! key; ch
+              tim ? AFTER t PLUS 100000
+                out ! key; ESCAPE
+          --}}}
+        TRUE
+          out ! key; ch
+:
+--}}}
+--{{{  PROC display
+--* Draw the screen and keep it up to date.
+PROC display (CHAN COMMAND from.keys?, from.clock?, CHAN BOOL stop.clock!, CHAN BYTE scr!)
+  --{{{  PROC marker
+  --* Draw the marker, or what is there without it.
+  PROC marker (VAL INT x, y, VAL BYTE ch)
+    SEQ
+      cursor.x.y (BYTE ((FIELD.COLUMN + 1) + x), BYTE ((FIELD.ROW + 1) + y), scr!)
+      scr ! ch
+  :
+  --}}}
+  --{{{  PROC place
+  --* Say where the marker is.
+  PROC place (VAL INT x, y)
+    SEQ
+      cursor.x.y (1, BYTE PLACE.ROW, scr!)
+      out.string ("marker at ", 0, scr!)
+      out.int (x, 0, scr!)
+      out.string (", ", 0, scr!)
+      out.int (y, 0, scr!)
+      erase.eol (scr!)
+  :
+  --}}}
+  INITIAL INT x IS FIELD.WIDTH / 2:
+  INITIAL INT y IS FIELD.HEIGHT / 2:
+  INITIAL INT ticks IS 0:
+  INITIAL INT pressed IS 0:
+  INITIAL BOOL running IS TRUE:
+  SEQ
+    --{{{  the screen as it starts
+    cursor.invisible (scr!)
+    erase.screen (scr!)
+    cursor.x.y (1, 1, scr!)
+    out.string ("A program for a terminal: the arrow keys move the marker, q ends", 0, scr!)
+    cursor.x.y (1, BYTE TICKS.ROW, scr!)
+    out.string ("ticks", 0, scr!)
+    cursor.x.y (1, BYTE KEY.ROW, scr!)
+    out.string ("key", 0, scr!)
+    SEQ row = 0 FOR FIELD.HEIGHT + 2
+      SEQ
+        cursor.x.y (BYTE FIELD.COLUMN, BYTE (FIELD.ROW + row), scr!)
+        IF
+          (row = 0) OR (row = (FIELD.HEIGHT + 1))
+            SEQ
+              scr ! '+'
+              out.repeat ('-', FIELD.WIDTH, scr!)
+              scr ! '+'
+          TRUE
+            SEQ
+              scr ! '|'
+              out.repeat (' ', FIELD.WIDTH, scr!)
+              scr ! '|'
+    marker (x, y, '@')
+    place (x, y)
+    scr ! FLUSH
+    --}}}
+    WHILE running
+      SEQ
+        PRI ALT
+          from.keys ? CASE
+            INT dx, dy:
+            move; dx; dy
+              --{{{  move the marker, as far as the field goes
+              INT nx, ny:
+              SEQ
+                nx, ny := x + dx, y + dy
+                IF
+                  (((nx >= 0) AND (nx < FIELD.WIDTH)) AND (ny >= 0)) AND (ny < FIELD.HEIGHT)
+                    SEQ
+                      marker (x, y, ' ')
+                      x, y := nx, ny
+                      marker (x, y, '@')
+                      place (x, y)
+                  TRUE
+                    scr ! BELL
+              --}}}
+            BYTE ch:
+            key; ch
+              --{{{  show the key
+              SEQ
+                pressed := pressed + 1
+                cursor.x.y (10, BYTE KEY.ROW, scr!)
+                IF
+                  (ch > ' ') AND (ch < 127)
+                    scr ! ch
+                  TRUE
+                    scr ! '?'
+                out.string ("  (", 0, scr!)
+                out.int (INT ch, 0, scr!)
+                scr ! ')'
+                erase.eol (scr!)
+              --}}}
+            quit
+              running := FALSE
+          from.clock ? CASE
+            tick; ticks
+              SEQ
+                cursor.x.y (7, BYTE TICKS.ROW, scr!)
+                out.int (ticks, 4, scr!)
+        scr ! FLUSH
+    --{{{  stop the clock, which may be about to tick
+    PAR
+      stop.clock ! TRUE
+      INITIAL BOOL ticking IS TRUE:
+      WHILE ticking
+        from.clock ? CASE
+          tick; ticks
+            SKIP
+          stopped
+            ticking := FALSE
+    --}}}
+    cursor.x.y (1, BYTE END.ROW, scr!)
+    out.string ("terminal: done after ", 0, scr!)
+    out.int (pressed, 0, scr!)
+    out.string (" other keys*n", 0, scr!)
+    cursor.visible (scr!)
+    scr ! FLUSH
+:
+--}}}
+
+PROC terminal (CHAN BYTE kyb?, scr!, err!)
+  CHAN COMMAND from.keys, from.clock:
+  CHAN BOOL stop.clock:
+  PAR
+    keys (kyb?, from.keys!)
+    clock (stop.clock?, from.clock!)
+    display (from.keys?, from.clock?, stop.clock!, scr!)
+:

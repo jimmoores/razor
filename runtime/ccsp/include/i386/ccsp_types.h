@@ -26,6 +26,12 @@
 
 #define REGPARM __attribute__ ((regparm(3)))
 
+/* Result type of the scheduler and of the kernel functions that end by
+ * entering it.  They do not return on this architecture; an architecture
+ * that cannot switch to a process from inside the kernel (WebAssembly)
+ * makes them return which process continues. */
+#define K_DISPATCH_T void
+
 #ifdef __GNUC__
 #define _PACK_STRUCT __attribute__ ((packed))
 #else

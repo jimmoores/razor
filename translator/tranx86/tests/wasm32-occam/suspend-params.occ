@@ -1,0 +1,99 @@
+--
+--	suspend-params.occ -- channel parameters of a PROC that SUSPENDs (a part of
+--	a mobile process) are reached through one more pointer; where an
+--	instruction wants the channel itself the compiler fetches it first
+--	(ETC specials INDIRECT_AREG, INDIRECT_BREG, INDIRECT_CREG): output
+--	of a dynamic mobile on such a channel, and such channels handed on
+--	as the first, second and third parameter of a PROC that does not
+--	suspend
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+#INCLUDE "course.module"
+
+PROC TYPE WORKER IS (CHAN INT in?, CHAN MOBILE []INT out!, CHAN INT sum!):
+
+PROC third (VAL INT a, b, CHAN INT c!)
+  c ! a + b
+:
+
+PROC second (VAL INT a, CHAN INT c!, VAL INT b)
+  c ! a * b
+:
+
+PROC first (CHAN INT c?, INT a, b)
+  SEQ
+    c ? a
+    b := a + 1
+:
+
+--  a PROC that suspends and then returns (its workspace map is loaded
+--  at entry and unloaded at the return)
+PROC report (VAL INT n, CHAN INT c!, VAL INT b)
+  SEQ
+    second (n, c!, b)
+    SUSPEND
+:
+
+PROC stage (CHAN INT in?, CHAN MOBILE []INT out!, CHAN INT sum!)
+  INITIAL INT round IS 0:
+  WHILE TRUE
+    INT n, m:
+    MOBILE []INT data:
+    SEQ
+      first (in?, n, m)
+      round := round + 1
+      data := MOBILE [n]INT
+      SEQ i = 0 FOR SIZE data
+        data[i] := (i * m) + round
+      out ! data
+      third (n, m, sum!)
+      report (n, sum!, round)
+:
+
+MOBILE PROC worker (CHAN INT in?, CHAN MOBILE []INT out!, CHAN INT sum!) IMPLEMENTS WORKER
+  stage (in?, out!, sum!)
+:
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  MOBILE WORKER w:
+  SEQ
+    w := MOBILE worker
+    SEQ k = 3 FOR 4
+      CHAN INT in, sum:
+      CHAN MOBILE []INT out:
+      PAR
+        w (in?, out!, sum!)
+        SEQ
+          in ! k
+          MOBILE []INT d:
+          INT s, t, total:
+          SEQ
+            out ? d
+            total := 0
+            SEQ i = 0 FOR SIZE d
+              total := total + d[i]
+            sum ? s
+            sum ? t
+            out.int (SIZE d, 0, scr!)
+            scr ! ' '
+            out.int (total, 0, scr!)
+            scr ! ' '
+            out.int (s, 0, scr!)
+            scr ! ' '
+            out.int (t, 0, scr!)
+            scr ! '*n'
+:

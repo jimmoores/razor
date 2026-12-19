@@ -1,0 +1,14 @@
+# chan-kinds (chan.c)
+args: chan-kinds
+status: 0
+stdout:
+| B: IN8 'a' (the word is 0x61)
+| B: IN8 'b' from OUTBYTE
+| B: IN32 0x12345678
+| B: IN32 0x9abcdef0 from OUTWORD
+| B: IN 16 bytes "sixteen bytes.."
+| B: IN 8 bytes 0x0123456789abcdef
+| B: IN 3 bytes "xyz"
+| A: all sent
+| B: IN 0 bytes, the word is still 0x55555555
+| main: both have ended

@@ -1,0 +1,11 @@
+# host-mobiles (mobile.c)
+args: host-mobiles
+status: 0
+stdout:
+| main: claims the client end of the bundle that the host has made
+| service: k
+| main: the bundle still has the state word that the host has stored: yes
+| main: has forked a process and waits for it at the barrier that the host has made
+| forked 1: starts
+| forked 1: ends
+| main: it has ended

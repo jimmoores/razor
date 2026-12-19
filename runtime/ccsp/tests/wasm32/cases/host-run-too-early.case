@@ -1,0 +1,7 @@
+# host-run-too-early (sched.c)
+args: host-run-too-early
+status: 1
+stdout:
+| host: calls ccsp_wasm_run () before the kernel is started
+stderr:
+| KRoC: ccsp_wasm_run () called before the kernel was started.

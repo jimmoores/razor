@@ -1,0 +1,9 @@
+--- stdout
+C.sum3 42
+C.fill wrote 8
+ABCDEFGH
+B.slow.sum 123
+BX.slow.mul 42
+KILLCALL afterwards -1
+--- stderr
+--- status 0

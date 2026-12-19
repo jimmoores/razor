@@ -34,7 +34,10 @@
 #include <kiface.h>
 #include <process_desc.h>
 
-#if defined(__GNUC__) && !defined(__aarch64__) && !defined(__x86_64__)
+#if defined(TARGET_CPU_WASM32)
+/* natural layout: nothing outside the kernel depends on these structures */
+#define _PACK_STRUCT
+#elif defined(__GNUC__) && !defined(__aarch64__) && !defined(__x86_64__)
 #define _PACK_STRUCT __attribute__ ((packed))
 #else
 #warning "Unable to enforce alignment and packing on structures."
@@ -128,6 +131,9 @@ struct _bsc_job_t {
 	word		iptr;				/* return address */
 	int		adjust;				/* workspace adjustment */
 	word		thread;				/* pthread pointer */
+#if defined(TARGET_CPU_WASM32)
+	unsigned int	events;				/* what the call waits for while it is parked */
+#endif
 } _PACK_STRUCT;
 
 struct _bsc_batch_t {
@@ -229,7 +235,7 @@ struct _sched_t {
 	word		stack;
 	/** call params		- must be at the right offset **/
 	word		cparam[5];
-#if !defined(CCSP_HAS_CALLTABLE)
+#if !defined(CCSP_HAS_CALLTABLE) && !defined(TARGET_CPU_WASM32)
 	/** Phase 4D: saved user-mode sp during kernel calls (64-bit only).
 	 *  When Wptr is unified with sp, the kcall bracket saves
 	 *  the user sp here before switching to sched->stack for
@@ -361,7 +367,10 @@ typedef struct _ccsp_sem_t {
 /*}}}*/
 
 /*{{{  ccsp_barrier_t */
-typedef REGPARM void (*ccsp_barrier_sync_t) (sched_t *, void *, word *);
+/* a synchronisation ends in the scheduler or by continuing a process, so
+ * the function has the result type that the scheduler has (K_DISPATCH_T,
+ * arch/ccsp_types.h); enrolling and resigning always come back */
+typedef REGPARM K_DISPATCH_T (*ccsp_barrier_sync_t) (sched_t *, void *, word *);
 typedef REGPARM void (*ccsp_barrier_enroll_t) (sched_t *, void *, word);
 typedef REGPARM void (*ccsp_barrier_resign_t) (sched_t *, void *, word);
 typedef struct _ccsp_barrier_t {

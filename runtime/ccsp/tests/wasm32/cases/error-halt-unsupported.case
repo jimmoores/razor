@@ -1,0 +1,7 @@
+# error-halt-unsupported (error.c)
+args: error-halt-unsupported
+status: 1
+stdout:
+| 9: a kernel call that does not exist
+stderr:
+| KRoC: unsupported kernel call.

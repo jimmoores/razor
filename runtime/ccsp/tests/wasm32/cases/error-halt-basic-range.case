@@ -1,0 +1,8 @@
+# error-halt-basic-range (error.c)
+args: error-halt-basic-range
+status: 1
+stdout:
+| 6: a range error without details
+stderr:
+| KRoC: range error at address 0x0.
+| KRoC: application error, stopped. (BasicRangeError)

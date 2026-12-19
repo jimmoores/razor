@@ -1,0 +1,27 @@
+--
+--	errpar.occ -- one process of a PAR stops with an error while another still has work
+--
+#INCLUDE "say.inc"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  CHAN INT c:
+  SEQ
+    say ("before*n", scr!)
+    settle ()
+    PAR
+      INT x:
+      SEQ
+        c ? x
+        STOP
+      TIMER tim:
+      INT t:
+      SEQ
+        c ! 1
+        tim ? t
+        SEQ i = 0 FOR 3
+          SEQ
+            t := t PLUS 100000
+            tim ? AFTER t
+            say ("tick*n", scr!)
+    say ("after*n", scr!)
+:

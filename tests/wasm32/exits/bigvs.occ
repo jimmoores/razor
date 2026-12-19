@@ -1,0 +1,13 @@
+--
+--	bigvs.occ -- an array of 1.6 GiB in the vectorspace of the top-level process
+--
+#INCLUDE "say.inc"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  [400000000]INT a:
+  SEQ
+    say ("before*n", scr!)
+    settle ()
+    a[399999999] := 1
+    say ("after*n", scr!)
+:

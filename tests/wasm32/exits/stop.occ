@@ -1,0 +1,12 @@
+--
+--	stop.occ -- STOP
+--
+#INCLUDE "say.inc"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  SEQ
+    say ("before*n", scr!)
+    settle ()
+    STOP
+    say ("after*n", scr!)
+:

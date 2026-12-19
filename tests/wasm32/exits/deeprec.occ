@@ -1,0 +1,21 @@
+--
+--	deeprec.occ -- a recursion without end: no memory for the next workspace in the end
+--
+#INCLUDE "say.inc"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  REC PROC down (VAL INT n, INT sum)
+    [65536]INT pad:
+    SEQ
+      pad[n /\ 65535] := n
+      down (n + 1, sum)
+      sum := sum + pad[n /\ 65535]
+  :
+  INT sum:
+  SEQ
+    say ("before*n", scr!)
+    settle ()
+    sum := 0
+    down (0, sum)
+    say ("after*n", scr!)
+:

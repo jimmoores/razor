@@ -1,0 +1,243 @@
+=== input a
+--- stdout
+--- stderr
+KRoC: overflow error during add operation in PROC "main" in file "errors.occ" line 81
+KRoC: application error, stopped. (overflow)
+--- status 1
+=== input b
+--- stdout
+--- stderr
+KRoC: overflow error during subtract operation in PROC "main" in file "errors.occ" line 83
+KRoC: application error, stopped. (overflow)
+--- status 1
+=== input c
+--- stdout
+--- stderr
+KRoC: overflow error during multiply operation in PROC "main" in file "errors.occ" line 85
+KRoC: application error, stopped. (overflow)
+--- status 1
+=== input d
+--- stdout
+--- stderr
+KRoC: divide-by-zero error in PROC "main" in file "errors.occ" line 87
+KRoC: application error, stopped. (zero_div)
+--- status 1
+=== input e
+--- stdout
+--- stderr
+KRoC: divide-by-zero error in PROC "main" in file "errors.occ" line 89
+KRoC: application error, stopped. (zero_div)
+--- status 1
+=== input f
+--- stdout
+--- stderr
+KRoC: overflow error during divide operation in PROC "main" in file "errors.occ" line 91
+KRoC: application error, stopped. (overflow)
+--- status 1
+=== input g
+--- stdout
+--- stderr
+KRoC: overflow error during modulo operation in PROC "main" in file "errors.occ" line 93
+KRoC: application error, stopped. (overflow)
+--- status 1
+=== input h
+--- stdout
+--- stderr
+KRoC: range error during CSUB0 operation in PROC "main" in file "errors.occ" line 95
+KRoC: application error, stopped. (RangeCheckError)
+--- status 1
+=== input i
+--- stdout
+--- stderr
+KRoC: range error during CSUB0 operation in PROC "main" in file "errors.occ" line 97
+KRoC: application error, stopped. (RangeCheckError)
+--- status 1
+=== input j
+--- stdout
+--- stderr
+KRoC: error in PROC "main" in file "errors.occ" line 99
+KRoC: application error, stopped. (Seterr)
+--- status 1
+=== input k
+--- stdout
+--- stderr
+KRoC: error in PROC "main" in file "errors.occ" line 105
+KRoC: application error, stopped. (Seterr)
+--- status 1
+=== input l
+--- stdout
+--- stderr
+KRoC: error in PROC "main" in file "errors.occ" line 111
+KRoC: application error, stopped. (Seterr)
+--- status 1
+=== input m
+--- stdout
+--- stderr
+KRoC: range error during CSUB0 operation in PROC "main" in file "errors.occ" line 115
+KRoC: application error, stopped. (RangeCheckError)
+--- status 1
+=== input n
+--- stdout
+--- stderr
+KRoC: range error during CWORD operation in PROC "main" in file "errors.occ" line 120
+KRoC: application error, stopped. (RangeCheckError)
+--- status 1
+=== input o
+--- stdout
+before
+result #80000000
+after
+--- stderr
+--- status 0
+=== input p
+--- stdout
+before
+result #80000000
+after
+--- stderr
+--- status 0
+=== input q
+--- stdout
+--- stderr
+KRoC: floating-point error (overflow, inexact result) in PROC "main" in file "errors.occ" line 137
+KRoC: application error, stopped. (floaterr)
+--- status 1
+=== input r
+--- stdout
+--- stderr
+KRoC: floating-point error (divide by zero) in PROC "main" in file "errors.occ" line 143
+KRoC: application error, stopped. (floaterr)
+--- status 1
+=== input s
+--- stdout
+before
+result #7F800000
+after
+--- stderr
+--- status 0
+=== input t
+--- stdout
+--- stderr
+KRoC: error in PROC "main" in file "errors.occ" line 153
+KRoC: application error, stopped. (Seterr)
+--- status 1
+=== input u
+--- stdout
+before
+result #00000000
+after
+--- stderr
+--- status 0
+=== input v
+--- stdout
+--- stderr
+KRoC: range error during CSUB0 operation in PROC "main" in file "errors.occ" line 157
+KRoC: application error, stopped. (RangeCheckError)
+--- status 1
+=== input w
+--- stdout
+--- stderr
+KRoC: range error during CSUB0 operation in PROC "main" in file "errors.occ" line 159
+KRoC: application error, stopped. (RangeCheckError)
+--- status 1
+=== input x
+--- stdout
+--- stderr
+KRoC: overflow error during long-add operation in PROC "main" in file "errors.occ" line 164
+KRoC: application error, stopped. (overflow)
+--- status 1
+=== input y
+--- stdout
+--- stderr
+KRoC: application error, stopped. (BNSeterr)
+--- status 1
+=== input z
+--- stdout
+--- stderr
+KRoC: range error during CSUB0 operation in PROC "main" in file "errors.occ" line 172
+KRoC: application error, stopped. (RangeCheckError)
+--- status 1
+=== input A
+--- stdout
+--- stderr
+KRoC: range error during CSUB0 operation in PROC "main" in file "errors.occ" line 175
+KRoC: application error, stopped. (RangeCheckError)
+--- status 1
+=== input B
+--- stdout
+--- stderr
+KRoC: overflow error during fp-check-int64 operation in PROC "main" in file "errors.occ" line 183
+KRoC: application error, stopped. (overflow)
+--- status 1
+=== input C
+--- stdout
+--- stderr
+KRoC: range error during CSUB0 operation in PROC "main" in file "errors.occ" line 188
+KRoC: application error, stopped. (RangeCheckError)
+--- status 1
+=== input D
+--- stdout
+--- stderr
+KRoC: range error during CSUB0 operation in PROC "main" in file "errors.occ" line 198
+KRoC: application error, stopped. (RangeCheckError)
+--- status 1
+=== input E
+--- stdout
+--- stderr
+KRoC: application error, stopped. (BNSeterr)
+--- status 1
+=== input F
+--- stdout
+before
+result #80000000
+after
+--- stderr
+--- status 0
+=== input G
+--- stdout
+--- stderr
+KRoC: floating-point error (overflow, inexact result) in PROC "main" in file "errors.occ" line 213
+KRoC: application error, stopped. (floaterr)
+--- status 1
+=== input H
+--- stdout
+--- stderr
+KRoC: range error at address 0x0.
+KRoC: application error, stopped. (BasicRangeError)
+--- status 1
+=== input I
+--- stdout
+--- stderr
+KRoC: range error during CSUB0 operation in PROC "main" in file "errors.occ" line 226
+KRoC: application error, stopped. (RangeCheckError)
+--- status 1
+=== input J
+--- stdout
+--- stderr
+KRoC: error in PROC "main" in file "errors.occ" line 229
+KRoC: application error, stopped. (Seterr)
+--- status 1
+=== input K
+--- stdout
+before
+result #00000000
+after
+--- stderr
+--- status 0
+=== input L
+--- stdout
+--- stderr
+KRoC: overflow error during subtract operation in PROC "main" in file "errors.occ" line 238
+KRoC: application error, stopped. (overflow)
+--- status 1
+=== input M
+--- stdout
+--- stderr
+KRoC: application error, stopped. (BNSeterr)
+--- status 1
+=== input N
+--- stdout
+--- stderr
+KRoC: range error during CSUB0 operation in PROC "main" in file "errors.occ" line 250
+KRoC: application error, stopped. (RangeCheckError)
+--- status 1

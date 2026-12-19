@@ -1,0 +1,5 @@
+--- stdout
+relay: the output is done and the mobile has gone (0); the receiver is still held
+receiver: hello
+--- stderr
+--- status 0

@@ -72,6 +72,11 @@
 #include <spunixhdr.h>
 
 extern char *long_cmdline, *short_cmdline;
+#if defined(TARGET_CPU_WASM32)
+/* a write has failed: ends the program when it was to a pipe whose reader
+ * has gone, as SIGPIPE does elsewhere (userproc_wasm32.c) */
+extern void user_output_failed (int fd);
+#endif
 
 #define SP_OK 0
 #define SP_ERROR 128
@@ -97,6 +102,9 @@ void
 C_fflush (word *result, word handle)
 {
 	if (fflush ((FILE *) handle)) {
+#if defined(TARGET_CPU_WASM32)
+		user_output_failed (fileno ((FILE *) handle));
+#endif
 		if (errno == EBADF)
 			*result = SP_INVALID_HANDLE;
 		else
@@ -108,7 +116,14 @@ C_fflush (word *result, word handle)
 void
 C_fclose (word *result, word handle)
 {
+#if defined(TARGET_CPU_WASM32)
+	const int fd = fileno ((FILE *) handle);
+#endif
+
 	if (fclose ((FILE *) handle)) {
+#if defined(TARGET_CPU_WASM32)
+		user_output_failed (fd);
+#endif
 		if (errno == EBADF)
 			*result = SP_INVALID_HANDLE;
 		else
@@ -158,8 +173,14 @@ C_fwrite (word *result, word handle, word p_buffer, word SIZEbuffer, word *bytes
 {
 	FILE *Fhandle = (handle == 1) ? stdout : (handle == 2) ? stderr : (FILE *) handle;
 	*bytes_written = (word) fwrite ((void *) p_buffer, 1, (size_t) SIZEbuffer, Fhandle);
+#if defined(TARGET_CPU_WASM32)
+	if (*bytes_written != SIZEbuffer || (handle == 1 && fflush (Fhandle) == EOF)) {
+		user_output_failed (fileno (Fhandle));
+	}
+#else
 	if (handle == 1)
 		fflush (Fhandle);
+#endif
 	*result = SP_OK;
 }
 
@@ -239,8 +260,14 @@ C_time (word *loctime, word *UTCtime)
 void
 C_system (word *result, word *rstatus, word p_block)
 {
+#if defined(TARGET_CPU_WASM32)
+	/* a WebAssembly module has no command interpreter to give the line to */
+	*rstatus = (word) -1;
+	*result = SP_ERROR;
+#else
 	*rstatus = (word) system ((char *) p_block);
 	*result = SP_OK;
+#endif
 }
 
 void

@@ -61,14 +61,19 @@
 	#include <time.h>
 #endif
 
+/* a WebAssembly module has no resource limits, terminal modes or signals */
+#if !defined(TARGET_CPU_WASM32)
 #include <sys/resource.h>
 #include <sys/termios.h>
+#endif
 
 #if defined(HAVE_SYS_TIMERS_H)
 	#include <sys/timers.h>
 #endif
 
+#if !defined(TARGET_CPU_WASM32)
 #include <signal.h>
+#endif
 
 #if defined(HAVE_ERRNO_H)
 	#include <errno.h>

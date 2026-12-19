@@ -1,0 +1,26 @@
+--
+--	deadtimer.occ -- a process that waits for a timer is not a deadlock; what comes after it is
+--
+#INCLUDE "say.inc"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  CHAN INT c, d:
+  SEQ
+    say ("before*n", scr!)
+    settle ()
+    PAR
+      INT x:
+      SEQ
+        c ? x
+        d ! x
+      INT y:
+      TIMER tim:
+      INT t:
+      SEQ
+        tim ? t
+        tim ? AFTER t PLUS 400000
+        say ("tick*n", scr!)
+        d ? y
+        c ! y
+    say ("after*n", scr!)
+:

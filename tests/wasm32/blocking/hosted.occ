@@ -1,0 +1,175 @@
+--
+--	hosted.occ -- blocking calls that wait for events which the host
+--	signals: other processes run while a call waits, a call is woken for
+--	nothing, sixty calls wait at once for different times, a call is
+--	killed while it waits.  hostwait.c has the C functions; they use the
+--	plug-in of the JavaScript host's tests, so this program runs in the
+--	Razor hosts only.
+--
+#INCLUDE "course.module"
+
+#PRAGMA EXTERNAL "PROC B.wait.ms (VAL INT ms, INT calls) = 3"
+#PRAGMA EXTERNAL "PROC BX.wait.ms (CHAN OF INT c, VAL INT ms, INT calls) = 3"
+#PRAGMA EXTERNAL "PROC C.post.time () = 0"
+#PRAGMA EXTERNAL "PROC C.killcall (CHAN OF INT c, INT status) = 0"
+
+--{{{  PROC parked (CHAN BYTE out!)
+--* A call that waits 200 ms, beside a process that counts periods of
+-- 20 ms until the call has returned.
+PROC parked (CHAN BYTE out!)
+  CHAN INT done:
+  INT calls, ticks:
+  SEQ
+    PAR
+      INT n:
+      SEQ
+        B.wait.ms (200, n)
+        done ! n
+      TIMER tim:
+      INT t:
+      BOOL going:
+      SEQ
+        ticks, going := 0, TRUE
+        tim ? t
+        WHILE going
+          PRI ALT
+            done ? calls
+              going := FALSE
+            tim ? AFTER t PLUS 20000
+              t, ticks := t PLUS 20000, ticks + 1
+    out.string ("parked: ", 0, out!)
+    IF
+      (ticks >= 5) AND (ticks <= 40) AND (calls >= 1)
+        out.string ("ok*n", 0, out!)
+      TRUE
+        SEQ
+          out.int (ticks, 0, out!)
+          out.string (" periods, ", 0, out!)
+          out.int (calls, 0, out!)
+          out.string (" calls*n", 0, out!)
+:
+--}}}
+--{{{  PROC spurious (CHAN BYTE out!)
+--* A call that waits 300 ms while its event is signalled five times
+-- for nothing: the function is called once to begin with, once for each
+-- of the five, and once when its time has come.
+PROC spurious (CHAN BYTE out!)
+  INT calls:
+  SEQ
+    PAR
+      B.wait.ms (300, calls)
+      TIMER tim:
+      INT t:
+      SEQ
+        tim ? t
+        SEQ i = 0 FOR 5
+          SEQ
+            t := t PLUS 30000
+            tim ? AFTER t
+            C.post.time ()
+    out.string ("spurious: ", 0, out!)
+    out.int (calls, 0, out!)
+    out.string (" calls*n", 0, out!)
+:
+--}}}
+--{{{  PROC many (CHAN BYTE out!)
+--* Sixty calls that wait at the same time, the first for 300 ms and
+-- each of the others 4 ms less than the one before.
+PROC many (CHAN BYTE out!)
+  VAL INT n IS 60:
+  [n]CHAN INT done:
+  INT good:
+  TIMER tim:
+  INT t0, t1:
+  SEQ
+    tim ? t0
+    PAR
+      PAR i = 0 FOR n
+        VAL INT ms IS 300 - (i * 4):
+        TIMER mine:
+        INT calls, before, after:
+        SEQ
+          mine ? before
+          B.wait.ms (ms, calls)
+          mine ? after
+          IF
+            (after MINUS before) >= (ms * 1000)
+              done[i] ! 1
+            TRUE
+              done[i] ! 0
+      SEQ
+        good := 0
+        SEQ j = 0 FOR n
+          ALT i = 0 FOR n
+            INT x:
+            done[i] ? x
+              good := good + x
+    tim ? t1
+    out.string ("many: ", 0, out!)
+    out.int (good, 0, out!)
+    out.string (" of 60 waited their time", 0, out!)
+    IF
+      ((t1 MINUS t0) >= 300000) AND ((t1 MINUS t0) < 1500000)
+        out.string (", ok*n", 0, out!)
+      TRUE
+        SEQ
+          out.string (", in ", 0, out!)
+          out.int (t1 MINUS t0, 0, out!)
+          out.string (" us*n", 0, out!)
+:
+--}}}
+--{{{  PROC killed (CHAN BYTE out!)
+--* A call that waits 300 ms is killed after 100 ms: it returns then
+-- and its result is not written.  The event that the host signals for
+-- it 200 ms later wakes the next call, which waits 400 ms, for nothing:
+-- the function of that one is called three times.
+PROC killed (CHAN BYTE out!)
+  TIMER tim:
+  INT t0, t1:
+  INT calls, status:
+  SEQ
+    CHAN OF INT c:
+    CHAN INT signal:
+    SEQ
+      calls := -1
+      tim ? t0
+      PAR
+        SEQ
+          BX.wait.ms (c, 300, calls)
+          signal ! 0
+        TIMER mine:
+        INT t, x:
+        SEQ
+          mine ? t
+          mine ? AFTER t PLUS 100000
+          C.killcall (c, status)
+          signal ? x
+      tim ? t1
+      out.string ("killed while it waits for the host: status ", 0, out!)
+      out.int (status, 0, out!)
+      out.string (", result ", 0, out!)
+      out.int (calls, 0, out!)
+      IF
+        ((t1 MINUS t0) >= 100000) AND ((t1 MINUS t0) < 2000000)
+          out.string (", ok*n", 0, out!)
+        TRUE
+          SEQ
+            out.string (", after ", 0, out!)
+            out.int (t1 MINUS t0, 0, out!)
+            out.string (" us*n", 0, out!)
+    INT later:
+    SEQ
+      B.wait.ms (400, later)
+      out.string ("the event of the killed call wakes the next one for nothing: ", 0, out!)
+      out.int (later, 0, out!)
+      out.string (" calls*n", 0, out!)
+:
+--}}}
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  SEQ
+    parked (scr!)
+    spurious (scr!)
+    many (scr!)
+    killed (scr!)
+:

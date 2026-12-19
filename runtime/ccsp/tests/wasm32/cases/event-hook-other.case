@@ -1,0 +1,10 @@
+# event-hook-other (bcall.c)
+args: event-hook-other
+status: 2
+stdout:
+| main: c ? x, and nobody sends
+| host: the scheduler waits for the events 0x0; the process is said not to wait for the external event any more
+| host: has been asked to wait 1 times
+stderr:
+|
+| KRoC: program deadlocked (no processes to run)

@@ -1,0 +1,17 @@
+--
+--	renmain.occ -- calls the PROCs of renlib.occ from another module
+--	(the expected output is "abab", "cdcd", "ef", "eoeoe", a line each)
+--
+#INCLUDE "course.module"
+#USE "renlib.tce"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  SEQ
+    ren.again ("ab", scr!)
+    scr ! '*n'
+    ren.chain ("cd", scr!)
+    scr ! '*n'
+    ren.say ("ef*n", 0, scr!)
+    ren.count (5, scr!)
+    scr ! '*n'
+:

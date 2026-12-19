@@ -1,0 +1,9 @@
+# kbd-other-call (bcall.c)
+args: kbd-other-call
+status: 0
+stdout:
+| main: B.take (x)
+| host: the scheduler waits for the events 0x101; puts 77 in the box and signals 0x100
+| main: x = 77
+| host: the function of the keyboard call has been called 1 times
+| host: has been asked to wait 1 times

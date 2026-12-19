@@ -1,0 +1,90 @@
+--
+--	extended-output.occ -- MT.XOUT, the extended output of a mobile, which
+--	the compiler never generates (it has the extended input only): a
+--	relay written with ASM takes a MOBILE []BYTE from one occam process
+--	(MT.IN) and passes it on to another (MT.XOUT).  After MT.XOUT the
+--	mobile has gone (the relay's word is zero) and the receiver has it
+--	but is held until XEND; the relay reports in between, half a tenth
+--	of a second later, so its line comes first.
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+#INCLUDE "course.module"
+
+PROC delay (VAL INT us)
+  TIMER tim:
+  INT t:
+  SEQ
+    tim ? t
+    tim ? AFTER t PLUS us
+:
+
+PROC relay (CHAN MOBILE []BYTE in?, out!, CHAN INT log!)
+  INT m:			-- the mobile, as the word that the kernel moves
+  SEQ
+    m := 0
+    ASM
+      LD ADDRESSOF m
+      LD in
+      MT.IN
+    delay (20000)		-- the receiver waits on the channel by now
+    ASM
+      LD ADDRESSOF m
+      LD out
+      MT.XOUT
+    delay (50000)
+    log ! m
+    ASM
+      LD out
+      XEND
+:
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  CHAN MOBILE []BYTE a, b:
+  CHAN INT rl, sl:
+  PAR
+    MOBILE []BYTE m:
+    SEQ
+      m := MOBILE [5]BYTE
+      VAL []BYTE s IS "hello":
+      SEQ i = 0 FOR SIZE s
+        m[i] := s[i]
+      a ! m
+    relay (a?, b!, rl!)
+    MOBILE []BYTE r:
+    SEQ
+      b ? r
+      sl ! SIZE r
+      SEQ i = 0 FOR SIZE r
+        sl ! INT r[i]
+    SEQ i = 0 FOR 2
+      INT v:
+      ALT
+        rl ? v
+          SEQ
+            out.string ("relay: the output is done and the mobile has gone (", 0, scr!)
+            out.int (v, 0, scr!)
+            out.string ("); the receiver is still held*n", 0, scr!)
+        sl ? v
+          SEQ
+            out.string ("receiver: ", 0, scr!)
+            SEQ j = 0 FOR v
+              INT ch:
+              SEQ
+                sl ? ch
+                scr ! BYTE ch
+            scr ! '*n'
+:

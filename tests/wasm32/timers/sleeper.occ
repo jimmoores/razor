@@ -1,0 +1,20 @@
+--
+--	sleeper.occ -- a program that only waits: once for two seconds, then
+--	a hundred times for 10 ms.  The host must sleep while it does.
+--
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  TIMER tim:
+  INT t:
+  SEQ
+    tim ? t
+    tim ? AFTER t PLUS 2000000
+    scr ! 'a'
+    scr ! #FF
+    tim ? t
+    SEQ i = 0 FOR 100
+      SEQ
+        t := t PLUS 10000
+        tim ? AFTER t
+    scr ! 'b'
+    scr ! '*n'
+:

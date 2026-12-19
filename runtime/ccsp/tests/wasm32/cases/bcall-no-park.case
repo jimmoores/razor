@@ -1,0 +1,7 @@
+# bcall-no-park (bcall.c)
+args: bcall-no-park
+status: 0
+stdout:
+| main: both have ended; the function was called 4 times
+| main: after each call B has run before A went on, as long as there was a B: yes
+| host: has not been asked to wait: yes

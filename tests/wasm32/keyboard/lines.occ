@@ -1,0 +1,31 @@
+--
+--	lines.occ -- reads lines from standard input with the host i/o
+--	library until its end and writes each back with its length
+--
+#INCLUDE "hostio.module"
+
+PROC main (CHAN OF SP fs, ts)
+  [80]BYTE line:
+  INT len:
+  BYTE result:
+  BOOL going:
+  SEQ
+    going := TRUE
+    WHILE going
+      SEQ
+        so.gets (fs, ts, spid.stdin, len, line, result)
+        IF
+          result = spr.ok
+            SEQ
+              so.write.int (fs, ts, len, 0)
+              so.write.string (fs, ts, " [")
+              so.write.string (fs, ts, [line FOR len])
+              so.write.string.nl (fs, ts, "]")
+          TRUE
+            SEQ
+              so.write.string (fs, ts, "end, result ")
+              so.write.int (fs, ts, INT result, 0)
+              so.write.nl (fs, ts)
+              going := FALSE
+    so.exit (fs, ts, sps.success)
+:

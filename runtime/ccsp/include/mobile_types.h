@@ -22,7 +22,10 @@
 
 /*{{{  structure packing */
 #if defined(MT_DEFINES) && !defined(_PACK_STRUCT)
-#if defined(__GNUC__) && !defined(__aarch64__) && !defined(__x86_64__)
+#if defined(TARGET_CPU_WASM32)
+/* natural layout: every member of these structures is one 32-bit word */
+#define _PACK_STRUCT
+#elif defined(__GNUC__) && !defined(__aarch64__) && !defined(__x86_64__)
 #define _PACK_STRUCT __attribute__ ((packed))
 #else
 #warning "Unable to enforce alignment and packing on structures."

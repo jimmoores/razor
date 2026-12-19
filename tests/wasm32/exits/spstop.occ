@@ -1,0 +1,11 @@
+--
+--	spstop.occ -- a program on the host i/o interface stops with an error
+--
+#INCLUDE "hostio.module"
+
+PROC main (CHAN OF SP fs, ts)
+  SEQ
+    so.write.string.nl (fs, ts, "before")
+    so.write.string (fs, ts, "partial")
+    STOP
+:

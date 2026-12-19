@@ -1,0 +1,7 @@
+# error-halt-not-built (error.c)
+args: error-halt-not-built
+status: 1
+stdout:
+| 10: a kernel call that this kernel is built without
+stderr:
+| KRoC: unsupported kernel call.

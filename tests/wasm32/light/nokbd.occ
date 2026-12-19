@@ -1,0 +1,9 @@
+--
+--	nokbd.occ -- a program without a keyboard channel: standard input
+--	is none of its business
+--
+PROC main (CHAN BYTE scr!)
+  SEQ
+    scr ! 'a'
+    scr ! '*n'
+:

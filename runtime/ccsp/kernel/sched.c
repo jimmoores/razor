@@ -80,6 +80,10 @@
 	#include <bsyscalls_if.h>
 #endif
 
+#if defined(TARGET_CPU_WASM32)
+	#include <limits.h>
+#endif
+
 #if defined(ENABLE_DTRACES) && !defined(RMOX_BUILD)
 	#include <dtrace.h>
 #endif
@@ -183,6 +187,7 @@ ccsp_global_t		_ccsp				CACHELINE_ALIGN = {};
 void 			**_ccsp_calltable		CACHELINE_ALIGN = NULL;
 #endif
 
+#if !defined(TARGET_CPU_WASM32)
 /* CIF process trampoline addresses (Phase 1D Stage 1b).
  * Populated once by ccsp_kernel_init from the kernel_CIF_*_stub
  * functions; replaces sched->calltable[K_CIF_*_STUB] lookups in
@@ -197,6 +202,7 @@ static void			*_ccsp_cif_endp_resume_stub_val		= NULL;
 void *ccsp_get_cif_proc_stub (void)        { return _ccsp_cif_proc_stub_val; }
 void *ccsp_get_cif_light_proc_stub (void)  { return _ccsp_cif_light_proc_stub_val; }
 void *ccsp_get_cif_endp_resume_stub (void) { return _ccsp_cif_endp_resume_stub_val; }
+#endif /* !defined(TARGET_CPU_WASM32) */
 
 /*}}}*/
 
@@ -336,7 +342,14 @@ int ccsp_use_tls (void)
 /*}}}*/
 
 /*{{{  scheduler support defines/functions */
-static void NO_RETURN REGPARM kernel_scheduler (sched_t *sched);
+static K_DISPATCH_T K_DISPATCH_NORETURN REGPARM kernel_scheduler (sched_t *sched);
+#if defined(TARGET_CPU_WASM32)
+/* what the scheduler's architecture macros use on WebAssembly; they are
+ * defined with the run function at the end of this file */
+static int wasm_status;
+static bool wasm_look_at_clock (sched_t *sched);
+static bool wasm_pause (sched_t *sched);
+#endif
 /*{{{  scheduler pointer storage */
 #if defined(USE_TLS)
 
@@ -1149,7 +1162,7 @@ static WARM word *reschedule_point (sched_t *sched, word *Wptr, word *other)
 			enqueue_process (sched, other);
 			save_priofinity (sched, Wptr);
 			enqueue_process_nopri (sched, Wptr);
-			kernel_scheduler (sched);
+			K_DEFER_SCHEDULE (sched);
 		} else {
 			enqueue_process (sched, other);
 			return Wptr;
@@ -1162,7 +1175,7 @@ static WARM word *reschedule_point (sched_t *sched, word *Wptr, word *other)
 static TRIVIAL word *get_process_or_reschedule (sched_t *sched)
 {
 	if (end_of_curb (sched))
-		kernel_scheduler (sched);
+		K_DEFER_SCHEDULE (sched);
 	return dequeue_from_curb (sched);
 }
 
@@ -1977,11 +1990,13 @@ void ccsp_kernel_init (void)
 	_ccsp_calltable = _ccsp.calltable;
 #endif
 
+#if !defined(TARGET_CPU_WASM32)
 	/* Cache the CIF trampoline code addresses for ccsp_cif.h.  These
 	 * are returned by kernel_CIF_*_stub() functions in this file. */
 	_ccsp_cif_proc_stub_val		= kernel_CIF_proc_stub ();
 	_ccsp_cif_light_proc_stub_val	= kernel_CIF_light_proc_stub ();
 	_ccsp_cif_endp_resume_stub_val	= kernel_CIF_endp_resume_stub ();
+#endif /* !defined(TARGET_CPU_WASM32) */
 
 	init_local_schedulers ();
 
@@ -1990,7 +2005,7 @@ void ccsp_kernel_init (void)
 
 /*{{{  scheduler */
 /*{{{  void kernel_scheduler (void)*/
-static void NO_RETURN REGPARM kernel_scheduler (sched_t *sched)
+static K_DISPATCH_T K_DISPATCH_NORETURN REGPARM kernel_scheduler (sched_t *sched)
 {
 	word *Wptr = NotProcess_p;
 
@@ -1999,7 +2014,7 @@ static void NO_RETURN REGPARM kernel_scheduler (sched_t *sched)
 	do {
 		{
 			extern bool ccsp_sched_poll (unsigned int);
-			ccsp_sched_poll (sched->index);
+			K_SCHED_POLL (sched, ccsp_sched_poll (sched->index));
 		}
 		if (unlikely (att_val (&(sched->sync)))) {
 			unsigned int sync = att_swap (&(sched->sync), 0);
@@ -2091,7 +2106,7 @@ static void NO_RETURN REGPARM kernel_scheduler (sched_t *sched)
 							#if !defined(RMOX_BUILD) && defined(ENABLE_CPU_TIMERS)
 							ccsp_safe_pause_timeout (sched);
 							#elif !defined(RMOX_BUILD)
-							ccsp_safe_pause (sched);
+							K_SCHED_PAUSE (sched);
 							#else
 							/* spin... */
 							#endif
@@ -2111,18 +2126,18 @@ static void NO_RETURN REGPARM kernel_scheduler (sched_t *sched)
 							if (att_val (&(ccsp_shutdown))) {
 								fflush (stdout);
 								fflush (stderr);
-								_exit (0);
+								K_SHUTDOWN_IDLE ();
 							}
 							else
 							#if !defined(RMOX_BUILD) && defined(BLOCKING_SYSCALLS)
 							if (bsyscalls_pending () > (ccsp_external_event_is_bsc () ? (ccsp_external_event_is_ready () ? 0 : 1) : 0)) {
-								ccsp_safe_pause (sched);
+								K_SCHED_PAUSE (sched);
 							}
 							else
 							#endif
 							if (ccsp_blocked_on_external_event ()) {
 								#if !defined(RMOX_BUILD)
-								ccsp_safe_pause (sched);
+								K_SCHED_PAUSE (sched);
 								#endif
 							} else {
 								unsigned int idle;
@@ -2133,7 +2148,7 @@ static void NO_RETURN REGPARM kernel_scheduler (sched_t *sched)
 									ccsp_kernel_deadlock ();
 								} else {
 									#if !defined(RMOX_BUILD)
-									ccsp_safe_pause (sched);
+									K_SCHED_PAUSE (sched);
 									#endif /* !defined(RMOX_BUILD) */
 								}
 							}
@@ -2191,7 +2206,7 @@ K_CALL_DEFINE_0_0 (Y_fastscheduler)
 	K_CALL_PARAMS_0 ();
 	ENTRY_TRACE0 (Y_fastscheduler);
 
-	Wptr = get_process_or_reschedule (sched); 
+	K_SCHEDULE_IF_NONE (sched, Wptr = get_process_or_reschedule (sched)); 
 
 	ccsp_restore_context (sched, Wptr);
 }
@@ -2207,7 +2222,7 @@ K_CALL_DEFINE_0_0 (Y_fastscheduler)
 K_CALL_DEFINE_0_0 (Y_occscheduler)
 {
 	K_CALL_PARAMS_0 ();
-	kernel_scheduler (sched);
+	K_DISPATCH (kernel_scheduler (sched));
 }
 /*}}}*/
 /*{{{  void kernel_Y_rtthreadinit (void)*/
@@ -2310,7 +2325,7 @@ BMESSAGE0 ("Y_rtthreadinit()\n");
 		sched->stats.startp++;
 		ccsp_restore_context (sched, Wptr);
 	} else {
-		kernel_scheduler (sched);
+		K_DISPATCH (kernel_scheduler (sched));
 	}
 }
 /*}}}*/
@@ -2332,13 +2347,13 @@ K_CALL_DEFINE_0_0 (Y_shutdown)
 	 * before the process exits. */
 	fflush (stdout);
 	fflush (stderr);
-	ccsp_kernel_exit (0, 0);
+	K_SHUTDOWN_REQUESTED (sched);
 }
 /*}}}*/
 /*}}}*/
 /*{{{  error entry-points */
-/*{{{  static void kernel_common_error (...) */
-static void kernel_common_error (word *Wptr, sched_t *sched, word return_address, char *name)
+/*{{{  static K_DISPATCH_T kernel_common_error (...) */
+static K_DISPATCH_T kernel_common_error (word *Wptr, sched_t *sched, word return_address, char *name)
 {
 	DT_LOG("ERROR", Wptr, return_address, sched, 0);
 	DT_STOP_AND_DUMP();
@@ -2355,7 +2370,7 @@ static void kernel_common_error (word *Wptr, sched_t *sched, word return_address
 #endif
 	{
 		if (ccsp_ignore_errors) {
-			kernel_scheduler (sched);
+			K_DISPATCH (kernel_scheduler (sched));
 		} else {
 			BMESSAGE ("application error, stopped. (%s)\n", name ?: "(unknown)");
 			ccsp_kernel_exit (1, return_address);
@@ -2380,7 +2395,7 @@ K_CALL_DEFINE_4_0 (Y_zero_div)
 	K_CALL_PARAMS_4 (info.info2, info.info1, info.proc_info, info.filename_info);
 	
 	handle_zerodiv_error (&info);
-	kernel_common_error (Wptr, sched, return_address, "zero_div");
+	K_DISPATCH (kernel_common_error (Wptr, sched, return_address, "zero_div"));
 }
 /*}}}*/
 /*{{{  void kernel_Y_overflow (void)*/
@@ -2400,7 +2415,7 @@ K_CALL_DEFINE_4_0 (Y_overflow)
 	K_CALL_PARAMS_4 (info.info2, info.info1, info.proc_info, info.filename_info);
 
 	handle_overflow_error (&info);
-	kernel_common_error (Wptr, sched, return_address, "overflow");
+	K_DISPATCH (kernel_common_error (Wptr, sched, return_address, "overflow"));
 }
 /*}}}*/
 /*{{{  void kernel_Y_floaterr (void)*/
@@ -2421,7 +2436,7 @@ K_CALL_DEFINE_5_0 (Y_floaterr)
 	K_CALL_PARAMS_5 (info.info2, info.info1, info.proc_info, info.filename_info, fpu_status);
 	
 	handle_fp_error (&info, fpu_status);
-	kernel_common_error (Wptr, sched, return_address, "floaterr");
+	K_DISPATCH (kernel_common_error (Wptr, sched, return_address, "floaterr"));
 }
 /*}}}*/
 /*{{{  void kernel_Y_Seterr (void)*/
@@ -2442,7 +2457,7 @@ K_CALL_DEFINE_4_0 (Y_Seterr)
 	ENTRY_TRACE (Y_Seterr, "%p, %p, %x, %x", (void *)info.proc_info, (void *)info.filename_info, info.info2, info.info1);
 	
 	handle_seterr (&info);
-	kernel_common_error (Wptr, sched, return_address, "Seterr");
+	K_DISPATCH (kernel_common_error (Wptr, sched, return_address, "Seterr"));
 }
 /*}}}*/
 /*{{{  void kernel_Y_BSeterr (void)*/
@@ -2461,7 +2476,7 @@ K_CALL_DEFINE_0_0 (Y_BSeterr)
 
 	ENTRY_TRACE0 (Y_BSeterr);
 	
-	kernel_common_error (Wptr, sched, return_address, "BSeterr");
+	K_DISPATCH (kernel_common_error (Wptr, sched, return_address, "BSeterr"));
 }
 /*}}}*/
 /*{{{  void kernel_Y_BNSeterr (void)*/
@@ -2479,7 +2494,7 @@ K_CALL_DEFINE_0_0 (Y_BNSeterr)
 	K_CALL_PARAMS_0 ();
 	ENTRY_TRACE0 (Y_BNSeterr);
 
-	kernel_common_error (Wptr, sched, 0, "BNSeterr");
+	K_DISPATCH (kernel_common_error (Wptr, sched, 0, "BNSeterr"));
 }
 /*}}}*/
 /*{{{  void kernel_Y_RangeCheckError (void)*/
@@ -2500,7 +2515,7 @@ K_CALL_DEFINE_4_0 (Y_RangeCheckError)
 	ENTRY_TRACE (Y_RangeCheckError, "%p, %p, %x, %x", (void *)info.proc_info, (void *)info.filename_info, info.info2, info.info1);
 
 	handle_range_error (&info);
-	kernel_common_error (Wptr, sched, return_address, "RangeCheckError");
+	K_DISPATCH (kernel_common_error (Wptr, sched, return_address, "RangeCheckError"));
 }
 /*}}}*/
 /*{{{  void kernel_Y_BasicRangeError (void)*/
@@ -2519,7 +2534,7 @@ K_CALL_DEFINE_0_0 (Y_BasicRangeError)
 	ENTRY_TRACE0 (Y_BasicRangeError);
 
 	BMESSAGE ("range error at address 0x%lx.\n", (unsigned long)return_address);
-	kernel_common_error (Wptr, sched, return_address, "BasicRangeError");
+	K_DISPATCH (kernel_common_error (Wptr, sched, return_address, "BasicRangeError"));
 }
 /*}}}*/
 /*{{{  void dump_trap_info (word return_address, word a_val, word b_val, word c_val)*/
@@ -2624,7 +2639,7 @@ K_CALL_DEFINE_0_0 (Y_unsupported)
 	ENTRY_TRACE0 (Y_unsupported);
 
 	if (ccsp_ignore_errors) {
-		kernel_scheduler (sched);
+		K_DISPATCH (kernel_scheduler (sched));
 	} else {
 		BMESSAGE ("unsupported kernel call.\n");
 		ccsp_kernel_exit (1, return_address);
@@ -2732,7 +2747,7 @@ K_CALL_DEFINE_1_0 (Y_fbar_sync)
 		}
 		bar[FBAR_BPTR] = (word) Wptr;
 
-		kernel_scheduler (sched);
+		K_DISPATCH (kernel_scheduler (sched));
 	}
 }
 /*}}}*/
@@ -2852,14 +2867,14 @@ static INLINE word *sem_dequeue (ccsp_sem_t *sem) {
 	}
 }
 /*}}}*/
-/*{{{  static INLINE void sem_claim (sched_t *sched, word *Wptr, word return_address, ccsp_sem_t *sem)*/
-static INLINE void sem_claim (sched_t *sched, word *Wptr, word return_address, ccsp_sem_t *sem)
+/*{{{  static INLINE K_DISPATCH_T sem_claim (sched_t *sched, word *Wptr, word return_address, ccsp_sem_t *sem)*/
+static INLINE K_DISPATCH_T sem_claim (sched_t *sched, word *Wptr, word return_address, ccsp_sem_t *sem)
 {
 	word *ptr, val;
 
 	if ((val = atw_val (&(sem->bptr))) == (NotProcess_p | 1)) {
 		if (atw_cas (&(sem->bptr), val, NotProcess_p)) {
-			return;
+			K_DISPATCH_CALLER ();
 		}
 		/* We could read barrier here, but because of the 
 		 * previous CAS our cache is probably clean.
@@ -2897,7 +2912,7 @@ static INLINE void sem_claim (sched_t *sched, word *Wptr, word return_address, c
 		}
 	}
 
-	kernel_scheduler (sched);
+	K_DISPATCH (kernel_scheduler (sched));
 }
 /*}}}*/
 /*{{{  static INLINE void sem_release (sched_t *sched, ccsp_sem_t *sem)*/
@@ -3107,8 +3122,8 @@ static REGPARM void bar_resign (sched_t *sched, bar_t *bar, word resign_count)
 	}
 }
 /*}}}*/
-/*{{{  static void bar_sync (sched_t *sched, bar_t *bar, word *Wptr)*/
-static REGPARM void bar_sync (sched_t *sched, bar_t *bar, word *Wptr)
+/*{{{  static K_DISPATCH_T bar_sync (sched_t *sched, bar_t *bar, word *Wptr)*/
+static REGPARM K_DISPATCH_T bar_sync (sched_t *sched, bar_t *bar, word *Wptr)
 {
 	bar_head_t *head;
 	word bsize, hdata, state;
@@ -3231,15 +3246,15 @@ static REGPARM void bar_sync (sched_t *sched, bar_t *bar, word *Wptr)
 
 			if (atw_cas (&(bar->state), state, BAR_STATE (1, tag, BAR_SYNCING))) {
 				bar_complete (sched, bar, tag);
-				kernel_scheduler (sched);
-				return;
+				K_DISPATCH (kernel_scheduler (sched));
+				K_DISPATCH_DONE ();
 			}
 		} else {
 			word count = BAR_COUNT(state);
 			word new_state = BAR_STATE (count - 1, tag, state & BAR_SYNCING);
 			if (atw_cas (&(bar->state), state, new_state))  {
-				kernel_scheduler (sched);
-				return;
+				K_DISPATCH (kernel_scheduler (sched));
+				K_DISPATCH_DONE ();
 			}
 		}
 
@@ -3271,8 +3286,8 @@ static REGPARM void fork_bar_resign (sched_t *sched, word *bar, word count)
 	/* no operation */
 }
 /*}}}*/
-/*{{{  static void fork_bar_sync (sched_t *sched, word *bar, word *Wptr)*/
-static REGPARM void fork_bar_sync (sched_t *sched, word *bar, word *Wptr)
+/*{{{  static K_DISPATCH_T fork_bar_sync (sched_t *sched, word *bar, word *Wptr)*/
+static REGPARM K_DISPATCH_T fork_bar_sync (sched_t *sched, word *bar, word *Wptr)
 {
 	mt_barrier_internal_t *mb = (mt_barrier_internal_t *)
 		(((byte *) (bar - MT_BARRIER_PTR_OFFSET)) - (3 * sizeof (void *)));
@@ -3285,13 +3300,13 @@ static REGPARM void fork_bar_sync (sched_t *sched, word *bar, word *Wptr)
 		dmem_thread_release (sched->allocator, mb);
 		ccsp_restore_context (sched, Wptr);
 	} else {
-		kernel_scheduler (sched);
+		K_DISPATCH (kernel_scheduler (sched));
 	}
 }
 /*}}}*/
 /*}}}*/
 /*{{{  mobile process barrier operations */
-#if !defined(RMOX_BUILD) && defined(DYNAMIC_PROCS)
+#if !defined(RMOX_BUILD) && defined(MOBILE_PROCS)
 /*{{{  static void mproc_bar_init (mproc_bar_t *bar, word initial_count)*/
 static REGPARM void mproc_bar_init (mproc_bar_t *bar, word initial_count)
 {
@@ -3359,8 +3374,8 @@ static REGPARM void mproc_bar_resign (sched_t *sched, mproc_bar_t *bar, word cou
 	}	
 }
 /*}}}*/
-/*{{{  static void mproc_bar_sync (sched_t *sched, mproc_bar_t *bar, word *Wptr)*/
-static REGPARM void mproc_bar_sync (sched_t *sched, mproc_bar_t *bar, word *Wptr)
+/*{{{  static K_DISPATCH_T mproc_bar_sync (sched_t *sched, mproc_bar_t *bar, word *Wptr)*/
+static REGPARM K_DISPATCH_T mproc_bar_sync (sched_t *sched, mproc_bar_t *bar, word *Wptr)
 {
 	word retry = false;
 	#if 0
@@ -3406,7 +3421,7 @@ static REGPARM void mproc_bar_sync (sched_t *sched, mproc_bar_t *bar, word *Wptr
 			}
 			
 			ccsp_restore_context (sched, Wptr);
-			return;
+			K_DISPATCH_DONE ();
 		} else {
 			/* not last process: queue */
 			word *bptr;
@@ -3427,8 +3442,8 @@ static REGPARM void mproc_bar_sync (sched_t *sched, mproc_bar_t *bar, word *Wptr
 			}
 
 			if (atw_cas (&(bar->state), state, state - 1)) {
-				kernel_scheduler (sched);
-				return;
+				K_DISPATCH (kernel_scheduler (sched));
+				K_DISPATCH_DONE ();
 			}
 
 			/* retry: loop */
@@ -3607,7 +3622,7 @@ static INLINE word *mt_alloc_barrier (void *allocator, word type)
 			mb->barrier.resign	= (ccsp_barrier_resign_t) fork_bar_resign;
 			mb->barrier.data[0]	= NotProcess_p;
 	  		break;
-		#if !defined(RMOX_BUILD) && defined(DYNAMIC_PROCS)
+		#if !defined(RMOX_BUILD) && defined(MOBILE_PROCS)
 		case MT_BARRIER_MPROC:
 			bytes 	+= sizeof (mproc_bar_t);
 			mb 	= (mt_barrier_internal_t *) dmem_thread_alloc (allocator, bytes);
@@ -3616,7 +3631,7 @@ static INLINE word *mt_alloc_barrier (void *allocator, word type)
 			mb->barrier.resign	= (ccsp_barrier_resign_t) mproc_bar_resign;
 			mproc_bar_init ((mproc_bar_t *) &(mb->barrier.data), 1);
 			break;
-		#endif /* !defined(RMOX_BUILD) && defined(DYNAMIC_PROCS) */
+		#endif /* !defined(RMOX_BUILD) && defined(MOBILE_PROCS) */
 		default:
 			mobile_type_error ();
 			mb = NULL;
@@ -3983,8 +3998,8 @@ void ccsp_mt_release (void *ptr)
 
 /*{{{  blocking system calls */
 #if !defined(RMOX_BUILD) && defined(BLOCKING_SYSCALLS)
-/*{{{  static void kernel_bsc_dispatch (...)*/
-static void kernel_bsc_dispatch (sched_t *sched, word return_address, word *Wptr, void *b_func, void *b_param, int adjust)
+/*{{{  static K_DISPATCH_T kernel_bsc_dispatch (...)*/
+static K_DISPATCH_T kernel_bsc_dispatch (sched_t *sched, word return_address, word *Wptr, void *b_func, void *b_param, int adjust)
 {
 	bsc_batch_t *job;
 
@@ -4016,7 +4031,7 @@ static void kernel_bsc_dispatch (sched_t *sched, word return_address, word *Wptr
 	DT_LOG("bsc_disp", Wptr, return_address, b_func, b_param);
 	bsyscall_dispatch (job);
 	
-	kernel_scheduler (sched);
+	K_DISPATCH (kernel_scheduler (sched));
 }
 /*}}}*/
 /*{{{  void kernel_Y_b_dispatch (void)*/
@@ -4038,7 +4053,7 @@ K_CALL_DEFINE_2_0 (Y_b_dispatch)
 	K_CALL_PARAMS_2 (b_func, b_param);
 	ENTRY_TRACE (Y_b_dispatch, "%p, %p", (void *)b_func, (void *)b_param);
 
-	kernel_bsc_dispatch (sched, return_address, Wptr, b_func, b_param, 0);
+	K_DISPATCH (kernel_bsc_dispatch (sched, return_address, Wptr, b_func, b_param, 0));
 }
 /*}}}*/
 /*{{{  void kernel_Y_bx_dispatch (void)*/
@@ -4060,7 +4075,7 @@ K_CALL_DEFINE_2_0 (Y_bx_dispatch)
 	K_CALL_PARAMS_2 (b_func, b_param);
 	ENTRY_TRACE (Y_bx_dispatch, "%p, %p", (void *)b_func, (void *)b_param);
 
-	kernel_bsc_dispatch (sched, return_address, Wptr, b_func, b_param, 1);
+	K_DISPATCH (kernel_bsc_dispatch (sched, return_address, Wptr, b_func, b_param, 1));
 }
 /*}}}*/
 /*{{{  void kernel_X_bx_kill (void)*/
@@ -4571,7 +4586,7 @@ K_CALL_DEFINE_2_0 (Y_startp)
 		save_priofinity (sched, Wptr);
 		save_resume_iptr (sched, Wptr, return_address);
 		enqueue_to_batch_front (&(sched->curb), Wptr);
-		kernel_scheduler (sched);
+		K_DISPATCH (kernel_scheduler (sched));
 	}
 	
 	K_ZERO_OUT ();
@@ -4620,7 +4635,7 @@ K_CALL_DEFINE_0_0 (Y_pause)
 	save_resume_iptr (sched, Wptr, return_address);
 	enqueue_process_nopri (sched, Wptr);
 	
-	kernel_scheduler (sched);
+	K_DISPATCH (kernel_scheduler (sched));
 }
 /*}}}*/
 /*{{{  void kernel_Y_stopp (void)*/
@@ -4641,7 +4656,7 @@ K_CALL_DEFINE_0_0 (Y_stopp)
 	save_priofinity (sched, Wptr);
 	save_resume_iptr (sched, Wptr, return_address);
 
-	kernel_scheduler (sched);
+	K_DISPATCH (kernel_scheduler (sched));
 }
 /*}}}*/
 /*{{{  void kernel_Y_endp (void)*/
@@ -4674,7 +4689,7 @@ K_CALL_DEFINE_1_0 (Y_endp)
 		sched->stats.endp++;
 	}
 
-	kernel_scheduler (sched);
+	K_DISPATCH (kernel_scheduler (sched));
 }
 /*}}}*/
 /*{{{  void kernel_X_par_enroll (void)*/
@@ -4725,7 +4740,7 @@ K_CALL_DEFINE_1_0 (Y_mreleasep)
 		sched->mdparam[15] = (word) adjust;
 	}
 
-	kernel_scheduler (sched);
+	K_DISPATCH (kernel_scheduler (sched));
 }
 /*}}}*/
 /*{{{  void kernel_X_proc_alloc (void)*/
@@ -4856,7 +4871,7 @@ K_CALL_DEFINE_3_0 (Y_proc_start)
 		save_priofinity (sched, Wptr);
 		save_resume_iptr (sched, Wptr, return_address);
 		enqueue_to_batch_front (&(sched->curb), Wptr);
-		kernel_scheduler (sched);
+		K_DISPATCH (kernel_scheduler (sched));
 	} else {
 		K_ZERO_OUT ();
 	}
@@ -4882,7 +4897,7 @@ K_CALL_DEFINE_1_0 (Y_proc_end)
 	mt_release_simple (sched, ws, MT_MAKE_TYPE (MT_DATA));
 	sched->stats.proc_end++;
 
-	kernel_scheduler (sched);
+	K_DISPATCH (kernel_scheduler (sched));
 }
 /*}}}*/
 /*{{{  word *ccsp_proc_alloc (word flags, word words)*/
@@ -4954,7 +4969,7 @@ K_CALL_DEFINE_1_0 (Y_setaff)
 		PROC_DESC(Wptr)->priofinity = BuildPriofinity (affinity, PPriority (sched->priofinity));
 		save_resume_iptr (sched, Wptr, return_address);
 		enqueue_process (sched, Wptr);
-		Wptr = get_process_or_reschedule (sched);
+		K_SCHEDULE_IF_NONE (sched, Wptr = get_process_or_reschedule (sched));
 		ccsp_restore_context (sched, Wptr);
 	} else {
 		K_ZERO_OUT ();
@@ -5022,7 +5037,7 @@ K_CALL_DEFINE_1_0 (Y_setpri)
 		PROC_DESC(Wptr)->priofinity = BuildPriofinity (PAffinity (sched->priofinity), priority);
 		save_resume_iptr (sched, Wptr, return_address);
 		enqueue_process (sched, Wptr);
-		Wptr = get_process_or_reschedule (sched);
+		K_SCHEDULE_IF_NONE (sched, Wptr = get_process_or_reschedule (sched));
 		ccsp_restore_context (sched, Wptr);
 	} else {
 		K_ZERO_OUT ();
@@ -5086,11 +5101,11 @@ static INLINE void kernel_chan_io_mobile (sched_t *sched, word flags, word *src,
 	}
 }
 /*}}}*/
-/*{{{  static INLINE void kernel_chan_io (...)*/
+/*{{{  static INLINE K_DISPATCH_T kernel_chan_io (...)*/
 /*
  *	channel input and output
  */
-static INLINE void kernel_chan_io (word flags, word *Wptr, sched_t *sched, word *channel_address, byte *pointer, unsigned int count)
+static INLINE K_DISPATCH_T kernel_chan_io (word flags, word *Wptr, sched_t *sched, word *channel_address, byte *pointer, unsigned int count)
 {
 	byte *destination_address, *source_address;
 	word temp;
@@ -5106,12 +5121,12 @@ static INLINE void kernel_chan_io (word flags, word *Wptr, sched_t *sched, word 
 
 		temp = atw_swap (channel_address, (word) Wptr);
 		if (temp == NotProcess_p) {
-			kernel_scheduler (sched);
-			return;
+			K_DISPATCH (kernel_scheduler (sched));
+			K_DISPATCH_DONE ();
 		} else if (temp & 1) {
 			trigger_alt_guard (sched, temp);
-			kernel_scheduler (sched);
-			return;
+			K_DISPATCH (kernel_scheduler (sched));
+			K_DISPATCH_DONE ();
 		}
 	}
 	
@@ -5143,7 +5158,7 @@ static INLINE void kernel_chan_io (word flags, word *Wptr, sched_t *sched, word 
 	if (!(flags & CIO_EXTENDED)) {
 		DT_LOG("chan_rp", Wptr, temp, channel_address, flags);
 		weak_write_barrier ();
-		Wptr = reschedule_point (sched, Wptr, (word *) temp);
+		K_SCHEDULE_IF_NONE (sched, Wptr = reschedule_point (sched, Wptr, (word *) temp));
 	}
 
 	DT_LOG("chan_jret", Wptr, Wptr ? PROC_DESC(Wptr)->iptr : 0, sched, 0);
@@ -5157,7 +5172,7 @@ K_CALL_DEFINE_2_0 (symbol)		\
 					\
 	K_CALL_PARAMS_2 (channel_address, pointer); \
 	save_resume_iptr (sched, Wptr, return_address); \
-	kernel_chan_io ((flags), Wptr, sched, channel_address, pointer, count); \
+	K_DISPATCH (kernel_chan_io ((flags), Wptr, sched, channel_address, pointer, count)); \
 }
 
 #define BUILD_CHANNEL_COUNTED_IO(symbol,shift,flags) \
@@ -5171,7 +5186,7 @@ K_CALL_DEFINE_3_0 (symbol)		\
 		count <<= (shift);	\
 	}				\
 	save_resume_iptr (sched, Wptr, return_address); \
-	kernel_chan_io ((flags), Wptr, sched, channel_address, pointer, count); \
+	K_DISPATCH (kernel_chan_io ((flags), Wptr, sched, channel_address, pointer, count)); \
 }
 /*}}}*/
 /*{{{  Y_in8 */
@@ -5260,7 +5275,7 @@ K_CALL_DEFINE_2_0 (Y_outbyte)
 	/* DEBUG */
 	//BMESSAGE ("kernel_Y_outbyte: Wptr=%p, channel=%p, value=%ld, pointer=%p\n", Wptr, channel_address, value, pointer);
 	
-	kernel_chan_io (CIO_OUTPUT, Wptr, sched, channel_address, pointer, 1);
+	K_DISPATCH (kernel_chan_io (CIO_OUTPUT, Wptr, sched, channel_address, pointer, 1));
 }
 /*}}}*/
 /*{{{  void kernel_Y_outword (void)*/
@@ -5286,7 +5301,7 @@ K_CALL_DEFINE_2_0 (Y_outword)
 	Wptr[0]	= value;
 	pointer	= (byte *) Wptr;
 	
-	kernel_chan_io (CIO_OUTPUT, Wptr, sched, channel_address, pointer, sizeof (word));
+	K_DISPATCH (kernel_chan_io (CIO_OUTPUT, Wptr, sched, channel_address, pointer, sizeof (word)));
 }
 /*}}}*/
 /*{{{  void kernel_Y_xable (void)*/
@@ -5317,12 +5332,12 @@ K_CALL_DEFINE_1_0 (Y_xable)
 
 		temp = atw_swap (channel_address, ((word) Wptr) | 1);
 		if (temp == NotProcess_p) {
-			kernel_scheduler (sched);
-			return;
+			K_DISPATCH (kernel_scheduler (sched));
+			K_DISPATCH_DONE ();
 		} else if (temp & 1) {
 			trigger_alt_guard (sched, temp);
-			kernel_scheduler (sched);
-			return;
+			K_DISPATCH (kernel_scheduler (sched));
+			K_DISPATCH_DONE ();
 		}
 
 		atw_set (channel_address, temp);
@@ -5478,7 +5493,7 @@ K_CALL_DEFINE_1_0 (Y_tin)
 		wait_time++; /* from T9000 book... */
 		SetTimeField(Wptr, wait_time);
 		add_to_timer_queue (sched, Wptr, wait_time, false);
-		kernel_scheduler (sched);
+		K_DISPATCH (kernel_scheduler (sched));
 	}
 	
 	K_ZERO_OUT ();
@@ -5505,7 +5520,7 @@ K_CALL_DEFINE_1_0 (Y_fasttin)
 	save_resume_iptr (sched, Wptr, return_address);
 	add_to_timer_queue (sched, Wptr, wait_time, false);
 
-	kernel_scheduler (sched);
+	K_DISPATCH (kernel_scheduler (sched));
 }
 /*}}}*/
 /*}}}*/
@@ -5553,8 +5568,8 @@ K_CALL_DEFINE_0_0 (X_talt)
 	K_ZERO_OUT ();
 }
 /*}}}*/
-/*{{{  static INLINE void kernel_altend (word *Wptr, sched_t *sched, word return_address, bool jump)*/
-static INLINE void kernel_altend (word *Wptr, sched_t *sched, word return_address, bool jump)
+/*{{{  static INLINE K_DISPATCH_T kernel_altend (word *Wptr, sched_t *sched, word return_address, bool jump)*/
+static INLINE K_DISPATCH_T kernel_altend (word *Wptr, sched_t *sched, word return_address, bool jump)
 {
 	word state = atw_val (&(PROC_DESC(Wptr)->state));
 
@@ -5569,7 +5584,7 @@ static INLINE void kernel_altend (word *Wptr, sched_t *sched, word return_addres
 		weak_write_barrier ();
 
 		if (!atw_dec_z (&(PROC_DESC(Wptr)->state))) {
-			kernel_scheduler (sched);
+			K_DISPATCH (kernel_scheduler (sched));
 		}
 	}
 	
@@ -5591,7 +5606,7 @@ K_CALL_DEFINE_0_0 (Y_altend)
 	K_CALL_PARAMS_0 ();
 	ENTRY_TRACE0 (Y_altend);
 
-	kernel_altend (Wptr, sched, return_address, true);
+	K_DISPATCH (kernel_altend (Wptr, sched, return_address, true));
 }
 /*}}}*/
 /*{{{  void kernel_Y_caltend (void)*/
@@ -5609,7 +5624,7 @@ K_CALL_DEFINE_0_0 (Y_caltend)
 	K_CALL_PARAMS_0 ();
 	ENTRY_TRACE0 (Y_caltend);
 
-	kernel_altend (Wptr, sched, return_address, false);
+	K_DISPATCH (kernel_altend (Wptr, sched, return_address, false));
 }
 /*}}}*/
 /*{{{  void kernel_Y_altwt (void)*/
@@ -5639,7 +5654,7 @@ K_CALL_DEFINE_0_0 (Y_altwt)
 		weak_write_barrier ();
 		
 		if (likely (atw_cas (&(PROC_DESC(Wptr)->state), state, nstate))) {
-			kernel_scheduler (sched);
+			K_DISPATCH (kernel_scheduler (sched));
 		}
 	}
 	
@@ -5690,7 +5705,7 @@ K_CALL_DEFINE_0_0 (Y_taltwt)
 			weak_write_barrier ();
 			
 			if (likely (atw_cas (&(PROC_DESC(Wptr)->state), state, nstate))) {
-				kernel_scheduler (sched);
+				K_DISPATCH (kernel_scheduler (sched));
 			} else if (tn != NULL) {
 				PROC_DESC(Wptr)->tlink = TimeSet_p;
 				delete_tqnode (sched, tn);
@@ -5722,7 +5737,7 @@ static INLINE bool kernel_enbc (word *Wptr, sched_t *sched, word return_address,
 			if (jump) {
 				atw_and (&(PROC_DESC(Wptr)->state), ~(ALT_NOT_READY | ALT_ENABLING));
 				save_resume_iptr (sched, Wptr, return_address);
-				ccsp_restore_context (sched, Wptr);
+				K_DEFER_RESTORE (sched, Wptr);
 			} else if (atw_val (&(PROC_DESC(Wptr)->state)) & ALT_NOT_READY) {
 				atw_and (&(PROC_DESC(Wptr)->state), ~(ALT_NOT_READY | ALT_ENABLING));
 				if (set_address) {
@@ -5737,7 +5752,7 @@ static INLINE bool kernel_enbc (word *Wptr, sched_t *sched, word return_address,
 		if (jump) {
 			atw_and (&(PROC_DESC(Wptr)->state), ~(ALT_NOT_READY | ALT_ENABLING));
 			save_resume_iptr (sched, Wptr, return_address);
-			ccsp_restore_context (sched, Wptr);
+			K_DEFER_RESTORE (sched, Wptr);
 		} else if (atw_val (&(PROC_DESC(Wptr)->state)) & ALT_NOT_READY) {
 			atw_and (&(PROC_DESC(Wptr)->state), ~(ALT_NOT_READY | ALT_ENABLING));
 			if (set_address) {
@@ -5794,7 +5809,7 @@ K_CALL_DEFINE_2_0 (Y_enbc2)
 	K_CALL_PARAMS_2 (process_address, channel_address);
 	ENTRY_TRACE (Y_enbc2, "%p (ready = %d), %p", channel_address, (*channel_address != NotProcess_p) && (*channel_address != Wptr), (void *)process_address);
 
-	kernel_enbc (Wptr, sched, process_address, channel_address, true, false);
+	K_RESTORE_IF (sched, Wptr, kernel_enbc (Wptr, sched, process_address, channel_address, true, false));
 
 	K_ZERO_OUT ();
 }
@@ -5821,7 +5836,7 @@ K_CALL_DEFINE_3_1 (Y_enbc3)
 		K_ONE_OUT (false);
 	}
 	
-	kernel_enbc (Wptr, sched, process_address, channel_address, true, false);
+	K_RESTORE_IF (sched, Wptr, kernel_enbc (Wptr, sched, process_address, channel_address, true, false));
 
 	K_ONE_OUT (true);
 }
@@ -5973,7 +5988,7 @@ static INLINE bool kernel_enbt (word *Wptr, sched_t *sched, word return_address,
 		if (jump) {
 			atw_and (&(PROC_DESC(Wptr)->state), ~(ALT_NOT_READY | ALT_ENABLING));
 			save_resume_iptr (sched, Wptr, return_address);
-			ccsp_restore_context (sched, Wptr);
+			K_DEFER_RESTORE (sched, Wptr);
 		} else if (atw_val (&(PROC_DESC(Wptr)->state)) & ALT_NOT_READY) {
 			atw_and (&(PROC_DESC(Wptr)->state), ~(ALT_NOT_READY | ALT_ENABLING));
 			if (set_address) {
@@ -6036,7 +6051,7 @@ K_CALL_DEFINE_2_0 (Y_enbt2)
 	K_CALL_PARAMS_2 (process_address, timeout);
 	ENTRY_TRACE (Y_enbt2, "%d, %p", timeout, (void *)process_address);
 
-	kernel_enbt (Wptr, sched, process_address, timeout, true, false, false);
+	K_RESTORE_IF (sched, Wptr, kernel_enbt (Wptr, sched, process_address, timeout, true, false, false));
 
 	K_ZERO_OUT ();
 }
@@ -6064,7 +6079,7 @@ K_CALL_DEFINE_3_1 (Y_enbt3)
 		K_ONE_OUT (false);
 	}
 	
-	kernel_enbt (Wptr, sched, process_address, timeout, true, false, false);
+	K_RESTORE_IF (sched, Wptr, kernel_enbt (Wptr, sched, process_address, timeout, true, false, false));
 
 	K_ONE_OUT (true);
 }
@@ -6393,7 +6408,7 @@ K_CALL_DEFINE_1_0 (Y_sem_claim)
 	K_CALL_PARAMS_1 (sem);
 	ENTRY_TRACE (Y_sem_claim, "%p", sem);
 
-	sem_claim (sched, Wptr, return_address, sem);
+	K_DISPATCH (sem_claim (sched, Wptr, return_address, sem));
 
 	K_ZERO_OUT ();
 }
@@ -6462,7 +6477,7 @@ K_CALL_DEFINE_2_0 (Y_mt_lock)
 	ASSERT ( cb->type & MT_CB_SHARED );
 	ASSERT ( type == MT_CB_CLIENT || type == MT_CB_SERVER );
 
-	sem_claim (sched, Wptr, return_address, &(cb->sem[type]));
+	K_DISPATCH (sem_claim (sched, Wptr, return_address, &(cb->sem[type])));
 
 	K_ZERO_OUT ();
 }
@@ -6515,7 +6530,7 @@ K_CALL_DEFINE_1_0 (Y_mt_sync)
 
 	save_resume_iptr (sched, Wptr, return_address);
 
-	bar->sync (sched, &(bar->data), Wptr);
+	K_DISPATCH (bar->sync (sched, &(bar->data), Wptr));
 }
 /*}}}*/
 /*{{{  void kernel_X_mt_resign (void)*/
@@ -6622,7 +6637,7 @@ K_CALL_DEFINE_2_0 (Y_wait_int)
 	if (inttab[number]) {
 		MESSAGE ("scheduler: ieee, someone already waiting for this interrupt!\n");
 		/* blind reschedule */
-		kernel_scheduler (sched);
+		K_DISPATCH (kernel_scheduler (sched));
 	}
 	
 	cli ();
@@ -6635,7 +6650,7 @@ K_CALL_DEFINE_2_0 (Y_wait_int)
 		inttab[number] = Wptr;
 		sti ();
 		
-		kernel_scheduler (sched);
+		K_DISPATCH (kernel_scheduler (sched));
 	} else {
 		PROC_DESC(Wptr)->temp = intcount[number];
 		intcount[number] = 0;
@@ -6717,7 +6732,7 @@ K_CALL_DEFINE_1_0 (Y_dynproc_suspend)
 		/* failed */
 		K_ZERO_OUT ();
 	} else {
-		kernel_scheduler (sched);
+		K_DISPATCH (kernel_scheduler (sched));
 	}
 }
 /*}}}*/
@@ -6750,6 +6765,10 @@ K_CALL_DEFINE_0_0 (Y_dynproc_exit)
 	K_ZERO_OUT_JUMP (kr_dptr->holding_raddr);
 }
 /*}}}*/
+#endif	/* !defined(RMOX_BUILD) && defined(DYNAMIC_PROCS) */
+/* Mobile processes do not depend on loading code at run time, which is what
+ * the rest of the dynamic process support is about. */
+#if !defined(RMOX_BUILD) && defined(MOBILE_PROCS)
 /*{{{  void kernel_X_ldwsmap (void)*/
 /*
  *	load workspace-map
@@ -6759,7 +6778,7 @@ K_CALL_DEFINE_0_0 (Y_dynproc_exit)
  *	@OUTPUT: 	0
  *	@CALL: 		K_LDWSMAP
  *	@PRIO:		0
- *	@DEPEND:	DYNAMIC_PROCS
+ *	@DEPEND:	MOBILE_PROCS
  *	@INCOMPATIBLE:	RMOX_BUILD
  */
 K_CALL_DEFINE_2_0 (X_ldwsmap)
@@ -6782,7 +6801,7 @@ K_CALL_DEFINE_2_0 (X_ldwsmap)
  *	@OUTPUT: 	0
  *	@CALL: 		K_ULWSMAP
  *	@PRIO:		0
- *	@DEPEND:	DYNAMIC_PROCS
+ *	@DEPEND:	MOBILE_PROCS
  *	@INCOMPATIBLE:	RMOX_BUILD
  */
 K_CALL_DEFINE_2_0 (X_ulwsmap)
@@ -6805,7 +6824,7 @@ K_CALL_DEFINE_2_0 (X_ulwsmap)
  *	@OUTPUT: 	0
  *	@CALL: 		K_RMWSMAP
  *	@PRIO:		0
- *	@DEPEND:	DYNAMIC_PROCS
+ *	@DEPEND:	MOBILE_PROCS
  *	@INCOMPATIBLE:	RMOX_BUILD
  */
 K_CALL_DEFINE_1_0 (X_rmwsmap)
@@ -6828,7 +6847,7 @@ K_CALL_DEFINE_1_0 (X_rmwsmap)
  *	@OUTPUT: 	1
  *	@CALL: 		K_MPPCLONE
  *	@PRIO:		20
- *	@DEPEND:	DYNAMIC_PROCS
+ *	@DEPEND:	MOBILE_PROCS
  *	@INCOMPATIBLE:	RMOX_BUILD
  */
 K_CALL_DEFINE_1_1 (X_mppclone)
@@ -6839,8 +6858,8 @@ K_CALL_DEFINE_1_1 (X_mppclone)
 
 	process_address = (word)mpcb_mpp_clone ((mp_ctrlblk *)process_address);
 	if (process_address == NotProcess_p) {
-		if (ccsp_ignore_errors) {
-			kernel_scheduler (sched);
+		if (K_X_CALL_MAY_STOP) {
+			K_DISPATCH (kernel_scheduler (sched));
 		} else {
 			BMESSAGE ("mobile process CLONE error at 0x%x, Wptr = 0x%x.\n", return_address, (unsigned int)Wptr);
 			ccsp_kernel_exit (1, return_address);
@@ -6850,6 +6869,8 @@ K_CALL_DEFINE_1_1 (X_mppclone)
 	K_ONE_OUT (process_address);
 }
 /*}}}*/
+#endif	/* !defined(RMOX_BUILD) && defined(MOBILE_PROCS) */
+#if !defined(RMOX_BUILD) && defined(DYNAMIC_PROCS)
 /*{{{  void kernel_Y_mppserialise (void)*/
 /*
  *	serialise mobile process
@@ -6874,7 +6895,7 @@ K_CALL_DEFINE_3_0 (Y_mppserialise)
 	process_address = (word)(PROC_DESC((word *)(*channel_address))->pointer);
 	if (!mpcb_mpp_serialise ((mp_ctrlblk **)process_address, (unsigned int *)((word *)process_address + 1), (word *)destination_address, (int *)count)) {
 		if (ccsp_ignore_errors) {
-			kernel_scheduler (sched);
+			K_DISPATCH (kernel_scheduler (sched));
 		} else {
 			BMESSAGE ("mobile process serialise error at 0x%lx, Wptr = 0x%p.\n", return_address, Wptr);
 			ccsp_kernel_exit (1, return_address);
@@ -6908,7 +6929,7 @@ K_CALL_DEFINE_3_0 (Y_mppdeserialise)
 	process_address = (word)(PROC_DESC((word *)(*channel_address))->pointer);
 	if (!mpcb_mpp_deserialise ((word)source_address, (int)count, (mp_ctrlblk **)process_address, (unsigned int *)((word *)process_address + 1))) {
 		if (ccsp_ignore_errors) {
-			kernel_scheduler (sched);
+			K_DISPATCH (kernel_scheduler (sched));
 		} else {
 			BMESSAGE ("mobile process serialise error at 0x%lx, Wptr = 0x%p.\n", return_address, Wptr);
 			ccsp_kernel_exit (1, return_address);
@@ -6922,6 +6943,7 @@ K_CALL_DEFINE_3_0 (Y_mppdeserialise)
 /*}}}*/
 
 /*{{{  CIF stubs */
+#if !defined(TARGET_CPU_WASM32)
 /*{{{  void *kernel_CIF_endp_resume_stub (void)*/
 /*
  *	@SYMBOL:	CIF_endp_resume_stub
@@ -6971,5 +6993,398 @@ void *kernel_CIF_proc_stub (void)
 	return (void *) &ccsp_cif_proc_stub_label[0];
 }
 /*}}}*/
+#endif /* !defined(TARGET_CPU_WASM32) */
 /*}}}*/
 
+/*{{{  WebAssembly: the scheduler and its host */
+#if defined(TARGET_CPU_WASM32)
+/*
+ *	A WebAssembly module has one thread, cannot block and is never
+ *	interrupted.  Its host calls ccsp_wasm_run (), which continues occam
+ *	processes until the time slice it was given is over, or until no
+ *	process can run, and then returns; the host calls it again when time
+ *	has passed or when it has signalled an event (ccsp_wasm.h describes
+ *	the interface).
+ *
+ *	Nothing can jump to a process either.  Every transfer of control is
+ *	a returned value, a "disposition" (see sched_asm_inserts.h): the
+ *	scheduler returns the process it has selected, a kernel call returns
+ *	where its process or another one continues, and the loop in
+ *	ccsp_wasm_run () makes the transfer.
+ *
+ *	Since no signal arrives, the clock is looked at deliberately:
+ *	generated code and the scheduler count ccsp_occam_regs.tick down,
+ *	and when it has run down wasm_look_at_clock () reads the clock,
+ *	flags the scheduler when the first timeout has expired, and says
+ *	whether the time slice is over.  The function of a blocking call
+ *	can take any time and counts as a tick or two at most, so the clock
+ *	is also read after each call of one, and the count is made to run
+ *	down at once when the time for a look has come.  A C function that
+ *	occam code calls (C.foo) counts as nothing and may take any time
+ *	too, and most are quick: the clock is read in the same way after a
+ *	number of such calls that is doubled while they are quick, up to
+ *	WASM_CCALLS_MAX, and set back to one when they are not.  The first
+ *	call after a look and after a switch from one process to another is
+ *	timed, so that quick calls before them do not hide slow ones after
+ *	them.
+ *
+ *	A run continues at least one process when one is ready: until it
+ *	has, a look at the clock does not end the time slice, however long
+ *	the calls delivered at its start have taken.  When no process is
+ *	ready, the scheduler checks the time slice itself before it goes
+ *	round again for events that parked calls wait for.
+ */
+
+/*{{{  constants and variables */
+/* ccsp_occam_regs.tick is restarted with a count that is adapted so that
+ * the clock is read every WASM_LOOK_MIN_US to WASM_LOOK_MAX_US microseconds
+ * while processes run (a read costs a call to the host).  It starts at 1,
+ * so the first look comes after the first tick, and doubles at each look
+ * that comes too soon. */
+#define WASM_TICK_START		1
+#define WASM_TICK_MAX		(1 << 24)
+#define WASM_LOOK_MIN_US	100
+#define WASM_LOOK_MAX_US	250
+#define WASM_LOOK_AIM_US	150
+/* ccsp_occam_regs.ccalls counts calls of C functions from occam code down;
+ * when it has run down, the clock is read and it is restarted from
+ * wasm_ccalls_reload, which is doubled up to this while the calls are quick
+ * and set back to 1 when they have taken WASM_LOOK_MAX_US or more since the
+ * last read.  A look at the clock and a switch from one process to another
+ * (in ccsp_wasm_run ()) set it to 1, so that the next call is timed. */
+#define WASM_CCALLS_MAX		16
+
+ccsp_occam_regs_t ccsp_occam_regs;
+
+/* Where the next ccsp_wasm_run () continues: the first process once the
+ * kernel has been started, the process that a timeslice check has stopped,
+ * otherwise K_DISP_HOST, which says "enter the scheduler".  Such a process
+ * is on no queue: it is still the current process. */
+static ccsp_kdisp_t wasm_resume = K_DISP_HOST;
+/* (wasm_status, what ccsp_wasm_run () returns, is declared with the
+ * scheduler's support functions: the scheduler sets it) */
+static bool wasm_running = false;
+/* the time slice of the ccsp_wasm_run () in progress, and whether it has
+ * continued a process yet */
+static bool wasm_slice_limited = false;
+static Time wasm_slice_end;
+static bool wasm_continued = false;
+/* the count that ccsp_occam_regs.tick restarts from, and the time of the
+ * last look at the clock */
+static int wasm_tick_reload = WASM_TICK_START;
+static Time wasm_last_look;
+/* the count that ccsp_occam_regs.ccalls restarts from, and the time of the
+ * last read of the clock that calls of C functions are timed from */
+static int wasm_ccalls_reload = 1;
+static Time wasm_ccalls_read;
+/*}}}*/
+/*{{{  static INLINE bool wasm_timer_due (sched_t *sched, Time now)*/
+/*
+ *	would walk_timer_queue () find something to do at NOW?
+ *	(this is its test for the first node of the queue)
+ */
+static INLINE bool wasm_timer_due (sched_t *sched, Time now)
+{
+	tqnode_t *tn = sched->tq_fptr;
+
+	return (tn != NULL) && (tn->wptr == NotProcess_p || !Time_AFTER (tn->time, now));
+}
+/*}}}*/
+/*{{{  static INLINE bool wasm_slice_over (Time now)*/
+/*
+ *	is the time slice of the ccsp_wasm_run () in progress over at NOW?
+ */
+static INLINE bool wasm_slice_over (Time now)
+{
+	return wasm_slice_limited && !Time_AFTER (wasm_slice_end, now);
+}
+/*}}}*/
+/*{{{  static bool wasm_look_at_clock (sched_t *sched)*/
+/*
+ *	called when ccsp_occam_regs.tick has run down: reads the clock and
+ *	restarts the count; sets SYNC_TIME for the scheduler when the first
+ *	timeout has expired (the scheduler then walks the timer queue, as it
+ *	does after the alarm signal elsewhere); returns true when the time
+ *	slice is over and the run has continued a process.
+ */
+static bool wasm_look_at_clock (sched_t *sched)
+{
+	Time now = Time_GetTime (sched);
+	unsigned int us = (unsigned int) Time_MINUS (now, wasm_last_look);
+
+	if (us < WASM_LOOK_MIN_US) {
+		if (wasm_tick_reload < WASM_TICK_MAX) {
+			wasm_tick_reload <<= 1;
+		}
+	} else if (us > WASM_LOOK_MAX_US) {
+		unsigned long long count = ((unsigned long long) wasm_tick_reload * WASM_LOOK_AIM_US) / us;
+
+		wasm_tick_reload = (count < 1) ? 1 : (int) count;
+	}
+	wasm_last_look = now;
+	ccsp_occam_regs.tick = wasm_tick_reload;
+	/* the next call of a C function is timed from here */
+	wasm_ccalls_read = now;
+	ccsp_occam_regs.ccalls = 1;
+
+	if (wasm_timer_due (sched, now)) {
+		att_set_bit (&(sched->sync), SYNC_TIME_BIT);
+	}
+
+	return wasm_continued && wasm_slice_over (now);
+}
+/*}}}*/
+/*{{{  static INLINE void wasm_called (Time now)*/
+/*
+ *	called with the time NOW, just read, when the function of a blocking
+ *	call or C functions that occam code calls have returned.  What ran
+ *	may have taken any time, but it counts as a tick or two at most:
+ *	when WASM_LOOK_MAX_US or more has passed since the last look at the
+ *	clock, the count runs down at the next tick.  That look ends the
+ *	time slice when it is over and the run has continued a process,
+ *	walks the timer queue when a timeout has expired, and adapts the
+ *	count to the time the calls have taken.
+ */
+static INLINE void wasm_called (Time now)
+{
+	if ((unsigned int) Time_MINUS (now, wasm_last_look) >= WASM_LOOK_MAX_US) {
+		/* run down by the next tick */
+		ccsp_occam_regs.tick = 1;
+	}
+}
+/*}}}*/
+/*{{{  void ccsp_wasm_bcall_returned (void)*/
+/*
+ *	called by the blocking calls (bsyscalls_wasm32.c) each time the
+ *	function of a call has returned: reads the clock (wasm_called ())
+ */
+void ccsp_wasm_bcall_returned (void)
+{
+	sched_t *sched = _local_scheduler;
+
+	wasm_called (Time_GetTime (sched));
+}
+/*}}}*/
+/*{{{  void ccsp_wasm_ccalls_returned (void)*/
+/*
+ *	called by generated code (OCCAM_CCALL) when ccsp_occam_regs.ccalls
+ *	has run down after calls of C functions, which count as nothing in
+ *	the count of ticks: reads the clock (wasm_called ()) and restarts the
+ *	count.  When the calls since the last read have taken
+ *	WASM_LOOK_MAX_US or more they are slow, and the count restarts from
+ *	1: the clock is read after the next call too.  While they are quick,
+ *	the count it restarts from doubles, up to WASM_CCALLS_MAX: slow calls
+ *	that come often among quick ones keep it low.  Since a look at the
+ *	clock and a switch from one process to another set the count to 1,
+ *	a count left by earlier calls, or by calls of another process, does
+ *	not hide slow calls either: only slow calls that follow quick ones of
+ *	the same process, with neither in between, can go unseen, up to
+ *	WASM_CCALLS_MAX of them.
+ */
+void ccsp_wasm_ccalls_returned (void)
+{
+	sched_t *sched = _local_scheduler;
+	Time now = Time_GetTime (sched);
+
+	if ((unsigned int) Time_MINUS (now, wasm_ccalls_read) >= WASM_LOOK_MAX_US) {
+		wasm_ccalls_reload = 1;
+	} else if (wasm_ccalls_reload < WASM_CCALLS_MAX) {
+		wasm_ccalls_reload <<= 1;
+	}
+	ccsp_occam_regs.ccalls = wasm_ccalls_reload;
+	wasm_ccalls_read = now;
+	wasm_called (now);
+}
+/*}}}*/
+/*{{{  static bool wasm_events_waited (void)*/
+/*
+ *	are events pending that a parked call waits for?  The function of a
+ *	blocking call that a delivery calls again may signal events itself:
+ *	for another parked call, or for its own call to be called again.
+ */
+static bool wasm_events_waited (void)
+{
+	return (bsyscalls_events != 0) && ((bsyscalls_events & ccsp_wasm_waiting ()) != 0);
+}
+/*}}}*/
+/*{{{  static bool wasm_pause (sched_t *sched)*/
+/*
+ *	called by the scheduler where it would sleep (K_SCHED_PAUSE): it has
+ *	nothing to run.  Returns true when it must give the processor back to
+ *	the host, with wasm_status saying what it waits for, or that the time
+ *	slice is over; returns false when an event or the clock has given it
+ *	something to do in the meantime, and the scheduler then carries on as
+ *	it does after a sleep.  Does not return when the program has asked to
+ *	end.
+ */
+static bool wasm_pause (sched_t *sched)
+{
+	bool waited;
+	Time now;
+
+	/* the program has asked to end (Y_shutdown) and no process is ready
+	 * to run.  The processes that carry its output to the screen and the
+	 * error stream never wait for the clock: one that waits for a timeout
+	 * now is a process that the top-level process did not wait for
+	 * (FORKed with tranx86's --nfw), which the other architectures end
+	 * with the program at Y_shutdown.  The program ends here as it does
+	 * where no process waits for a timeout. */
+	if (att_val (&(ccsp_shutdown))) {
+		fflush (stdout);
+		fflush (stderr);
+		K_SHUTDOWN_IDLE ();
+	}
+
+	/* the events signalled since the last scheduling point: the calls
+	 * they release come back through the scheduler's mail */
+	if (bsyscalls_events != 0) {
+		bsyscalls_deliver_events ();
+	}
+
+	/* a call has been released, or a timeout has expired: the scheduler
+	 * goes round once more.  It also goes round when the functions called
+	 * again just now have signalled events that parked calls wait for, to
+	 * deliver them at the top of its loop, until the time slice is over:
+	 * the next ccsp_wasm_run () then delivers them at its start, whether
+	 * or not a process has run in this one */
+	now = Time_GetTime (sched);
+	waited = wasm_events_waited ();
+	if (att_val (&(sched->sync)) || wasm_timer_due (sched, now) || (waited && !wasm_slice_over (now))) {
+		att_clear_bit (&sleeping_threads, sched->index);
+		return false;
+	}
+
+	if (waited) {
+		wasm_status = CCSP_WASM_RUNNABLE;
+	} else {
+		wasm_status = (sched->tq_fptr != NULL) ? CCSP_WASM_SLEEP : CCSP_WASM_WAIT;
+	}
+	att_clear_bit (&idle_threads, sched->index);
+	att_clear_bit (&sleeping_threads, sched->index);
+
+	return true;
+}
+/*}}}*/
+/*{{{  ccsp_kdisp_t ccsp_wasm_tick (sched_t *sched, word *Wptr, word resume)*/
+/*
+ *	the timeslice check: called by generated code when
+ *	ccsp_occam_regs.tick has run down, at a place where the process can
+ *	be continued at RESUME with nothing but its workspace.  It neither
+ *	writes into the workspace nor queues anything: when the time slice
+ *	is over the process stays the current one, and the next
+ *	ccsp_wasm_run () continues it.
+ */
+ccsp_kdisp_t ccsp_wasm_tick (sched_t *sched, word *Wptr, word resume)
+{
+	if (wasm_look_at_clock (sched)) {
+		wasm_resume = K_DISP (Wptr, resume);
+		wasm_status = CCSP_WASM_RUNNABLE;
+		return K_DISP_HOST;
+	}
+
+	return K_DISP (Wptr, resume);
+}
+/*}}}*/
+/*{{{  void ccsp_wasm_boot (ccsp_kdisp_t first)*/
+/*
+ *	called once, from ccsp_kernel_entry () (K_ENTRY): FIRST is what the
+ *	kernel's initialisation has returned, the first process to continue
+ */
+void ccsp_wasm_boot (ccsp_kdisp_t first)
+{
+	wasm_resume = first;
+}
+/*}}}*/
+/*{{{  int ccsp_wasm_run (int slice_us)*/
+/*
+ *	called by the host: runs occam processes for about SLICE_US
+ *	microseconds (zero or less: for as long as one can run) and says why
+ *	it has stopped: CCSP_WASM_RUNNABLE (the time slice is over),
+ *	CCSP_WASM_SLEEP (nothing can run before the first timeout, see
+ *	ccsp_wasm_wake_delay_us ()) or CCSP_WASM_WAIT (nothing can run before
+ *	an event is signalled).  It does not return when the program ends.
+ *	When a process is ready it continues one before the time slice can
+ *	end, however long the calls delivered at its start have taken.
+ */
+int ccsp_wasm_run (int slice_us)
+{
+	sched_t *sched = _local_scheduler;
+	ccsp_kdisp_t d;
+	Time now;
+
+	if (sched == NULL) {
+		BMESSAGE ("ccsp_wasm_run () called before the kernel was started.\n");
+		ccsp_kernel_exit (1, 0);
+	} else if (wasm_running) {
+		BMESSAGE ("ccsp_wasm_run () called from inside the running program.\n");
+		ccsp_kernel_exit (1, 0);
+	}
+	wasm_running = true;
+
+	now			= Time_GetTime (sched);
+	wasm_slice_limited	= (slice_us > 0);
+	wasm_slice_end		= Time_PLUS (now, (Time) slice_us);
+	wasm_last_look		= now;
+	wasm_continued		= false;
+	ccsp_occam_regs.tick	= wasm_tick_reload;
+	wasm_ccalls_read	= now;
+	wasm_status		= CCSP_WASM_RUNNABLE;
+
+	/* what has happened while the host had the processor */
+	if (wasm_timer_due (sched, now)) {
+		walk_timer_queue (sched);
+	}
+	if (bsyscalls_events != 0) {
+		bsyscalls_deliver_events ();
+	}
+
+	d = wasm_resume;
+	wasm_resume = K_DISP_HOST;
+	if (d == K_DISP_HOST) {
+		d = kernel_scheduler (sched);
+	}
+
+	/* continue processes, one after the other: every switch from one
+	 * process to another comes back here, and the next call of a C
+	 * function is timed, since the process that runs now may make slow
+	 * ones where the last made quick ones */
+	while (d != K_DISP_HOST) {
+		const occam_label_t *label = (const occam_label_t *) K_DISP_IPTR (d);
+
+		wasm_continued = true;
+		ccsp_occam_regs.ccalls = 1;
+		d = label->fn (sched, K_DISP_WPTR (d), label->lab, 0);
+	}
+
+	wasm_running = false;
+
+	return wasm_status;
+}
+/*}}}*/
+/*{{{  int ccsp_wasm_wake_delay_us (void)*/
+/*
+ *	called by the host: the time in microseconds until the first timeout
+ *	is due; 0 when it is due already, INT_MAX when there is none
+ */
+int ccsp_wasm_wake_delay_us (void)
+{
+	sched_t *sched = _local_scheduler;
+	unsigned int us;
+	Time now;
+
+	if (sched == NULL || sched->tq_fptr == NULL) {
+		return INT_MAX;
+	}
+
+	now = Time_GetTime (sched);
+	if (wasm_timer_due (sched, now)) {
+		return 0;
+	}
+
+	us = (unsigned int) Time_MINUS (sched->tq_fptr->time, now);
+
+	return (us > (unsigned int) INT_MAX) ? INT_MAX : (int) us;
+}
+/*}}}*/
+#endif /* defined(TARGET_CPU_WASM32) */
+/*}}}*/

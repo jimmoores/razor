@@ -1,0 +1,13 @@
+# bx-kill-before (bcall.c)
+args: bx-kill-before
+status: 0
+stdout:
+| main: KILLCALL with no call there gives -1; the kill word is 1
+| main: KILLCALL once more gives 0; the kill word is 1
+| main: BX.take (kill, x)
+| main: the function was called 0 times; x is untouched: yes; the kill word is 0
+| main: BX.take (kill, x)
+| main: the function was called 1 times; x = 80; the kill word is 0
+| main: KILLCALL with the kill word at 2 gives 1; the kill word is 0
+| main: C.killcall with no call there gives -1; the kill word is 1
+| host: has not been asked to wait: yes

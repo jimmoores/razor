@@ -1,0 +1,48 @@
+=== input e
+--- stdout
+group e
+--- stderr
+KRoC: range error during CSUB0 operation in PROC "main" in file "edges.occ" line 330
+KRoC: application error, stopped. (RangeCheckError)
+--- status 1
+=== input f
+--- stdout
+group f
+--- stderr
+KRoC: overflow error during long-divide operation in PROC "main" in file "edges.occ" line 336
+KRoC: application error, stopped. (overflow)
+--- status 1
+=== input g
+--- stdout
+group g
+--- stderr
+KRoC: overflow error during fractional-multiply operation in PROC "main" in file "edges.occ" line 344
+KRoC: application error, stopped. (overflow)
+--- status 1
+=== input i
+--- stdout
+group i
+INT ROUND nan #80000000
+--- stderr
+KRoC: overflow error during fp-check-int64 operation in PROC "main" in file "edges.occ" line 368
+KRoC: application error, stopped. (overflow)
+--- status 1
+=== input k
+--- stdout
+group k
+--- stderr
+KRoC: overflow error during long-divide operation in PROC "main" in file "edges.occ" line 386
+KRoC: application error, stopped. (overflow)
+--- status 1
+=== input l
+--- stdout
+group l
+--- stderr
+KRoC: application error, stopped. (BNSeterr)
+--- status 1
+=== input m
+--- stdout
+group m
+MOSTNEG INT64 \ -1 #00000000#00000000
+--- stderr
+--- status 0

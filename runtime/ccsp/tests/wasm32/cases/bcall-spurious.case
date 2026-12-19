@@ -1,0 +1,10 @@
+# bcall-spurious (bcall.c)
+args: bcall-spurious
+status: 0
+stdout:
+| main: B.take (x)
+| host: the scheduler waits; the function has been called 1 times; signals an event that nothing waits for
+| host: the scheduler waits; the function has been called 1 times; signals the event, with the box still empty
+| host: the scheduler waits; the function has been called 2 times; puts 78 in the box and signals the event
+| main: x = 78
+| main: the function was called 3 times, 2 of them for a call that had been parked

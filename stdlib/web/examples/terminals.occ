@@ -1,0 +1,318 @@
+--
+--	terminals.occ -- the terminal of a web page as a thing, and a second one
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+
+--** Two terminals in a web page.
+--
+-- The program asks the terminal of its page for its size, gives the page
+-- a title, makes the terminal smaller and puts it into a part of the page
+-- that it has made itself.  Next to it it opens a second terminal, which
+-- has a keyboard process and a screen process like the first: a clock,
+-- which is another process, writes to its first row, and what is typed
+-- into it appears in its third row.
+--
+-- The keys of the first terminal are commands:
+-- [@code h] hides the second terminal, [@code s] shows it again,
+-- [@code n] makes it narrower, [@code w] wider again, [@code ?] asks
+-- both terminals for their sizes, and [@code q] ends the program.  The
+-- program hears of every change of size, its own or the page's, and says
+-- so.  At the end it shows what is a failure with terminals that are not
+-- its own, and what is none with the one that it has closed.
+--
+-- From the command line there are no terminals to open: the program says
+-- so and ends.
+
+#INCLUDE "course.module"
+#INCLUDE "dom.module"
+#INCLUDE "webterm.module"
+
+--{{{  PROC clock
+--* Count quarters of a second in the first row of a terminal.
+-- @param stop Any value ends the process
+-- @param screen The screen channel of the terminal, which other
+--   processes write to as well
+PROC clock (CHAN BOOL stop?, SHARED CHAN BYTE screen!)
+  VAL INT PERIOD IS 250000:
+  TIMER tim:
+  INT t:
+  INITIAL INT ticks IS 0:
+  INITIAL BOOL running IS TRUE:
+  SEQ
+    tim ? t
+    WHILE running
+      PRI ALT
+        BOOL any:
+        stop ? any
+          running := FALSE
+        tim ? AFTER t PLUS PERIOD
+          SEQ
+            tim ? t
+            ticks := ticks + 1
+            CLAIM screen!
+              SEQ
+                cursor.x.y (1, 1, screen!)
+                out.string ("ticks of another process: ", 0, screen!)
+                out.int (ticks, 0, screen!)
+                screen ! FLUSH
+:
+--}}}
+--{{{  PROC say.size
+--* Say what size a terminal has now.
+PROC say.size (VAL []BYTE which, VAL INT columns, rows, CHAN BYTE out!)
+  SEQ
+    out.string (which, 0, out!)
+    out.string (" now has ", 0, out!)
+    out.int (columns, 0, out!)
+    out.string (" columns and ", 0, out!)
+    out.int (rows, 0, out!)
+    out.string (" rows*n", 0, out!)
+:
+--}}}
+--{{{  PROC not.its.own
+--* What a program must not do with a terminal that is not its own, and
+-- may do with one that it has closed.
+-- [@ref webterm.screen], [@ref webterm.keyboard] and [@ref webterm.close]
+-- with [@ref TERMINAL.DEFAULT], [@ref TERMINAL.NULL] or a terminal that
+-- was never made: each is a failure, which [@ref dom.error.count] counts
+-- and the console of the browser shows.  The screen process and the
+-- keyboard process of a terminal that has been closed: what is written is
+-- dropped, the keyboard process ends at once, and neither is a failure.
+-- @param closed A terminal that the program has closed
+-- @param out Where to say how many failures there were
+PROC not.its.own (VAL TERMINAL closed, CHAN BYTE out!)
+  --{{{  PROC screen
+  --* A line for the screen process of a terminal.
+  PROC screen (VAL TERMINAL term)
+    CHAN BYTE bytes:
+    CHAN BOOL kill:
+    PAR
+      webterm.screen (term, bytes?, kill?)
+      SEQ
+        out.string ("a line*n", 0, bytes!)
+        kill ! TRUE
+  :
+  --}}}
+  --{{{  PROC keyboard
+  --* The keyboard process of a terminal that has no keys for the program:
+  -- it sends 255 at once and ends.
+  PROC keyboard (VAL TERMINAL term)
+    CHAN BYTE bytes:
+    PAR
+      webterm.keyboard (term, bytes!)
+      BYTE ch:
+      bytes ? ch
+  :
+  --}}}
+  --{{{  PROC say.failures
+  --* Say how many failures there have been since the last time.
+  PROC say.failures (VAL []BYTE what, INT counted)
+    INT now:
+    SEQ
+      dom.error.count (now)
+      out.string (what, 0, out!)
+      out.string (": ", 0, out!)
+      out.int (now - counted, 0, out!)
+      out.string (" failures*n", 0, out!)
+      counted := now
+  :
+  --}}}
+  VAL []TERMINAL others IS [TERMINAL.DEFAULT, TERMINAL.NULL, 99]:
+  INT counted:
+  SEQ
+    dom.error.count (counted)
+    screen (closed)
+    keyboard (closed)
+    say.failures ("the closed terminal, screen and keyboard", counted)
+    SEQ i = 0 FOR SIZE others
+      screen (others[i])
+    say.failures ("webterm.screen, not its own", counted)
+    SEQ i = 0 FOR SIZE others
+      keyboard (others[i])
+    say.failures ("webterm.keyboard, not its own", counted)
+    SEQ i = 0 FOR SIZE others
+      webterm.close (others[i])
+    say.failures ("webterm.close, not its own", counted)
+:
+--}}}
+--{{{  PROC in.the.page
+PROC in.the.page (CHAN BYTE kyb?, scr!)
+  DOM.QUEUE queue:
+  DOM.NODE desk, node, parent:
+  TERMINAL second:
+  INT columns, rows:
+  BOOL same:
+  SEQ
+    --{{{  the terminal that the page starts with
+    webterm.get.size (TERMINAL.DEFAULT, columns, rows)
+    out.string ("the terminal of the page has ", 0, scr!)
+    out.int (columns, 0, scr!)
+    out.string (" columns and ", 0, scr!)
+    out.int (rows, 0, scr!)
+    out.string (" rows*n", 0, scr!)
+    webterm.set.title (TERMINAL.DEFAULT, "Two terminals")
+    -- changes of size, of either terminal, come as events of one queue
+    dom.open.queue (queue)
+    webterm.listen (queue, TERMINAL.DEFAULT)
+    webterm.set.size (TERMINAL.DEFAULT, 60, 14)
+    --}}}
+    --{{{  a part of the page for the two, side by side
+    dom.add (DOM.STAGE, "div", "", desk)
+    dom.set.attribute (desk, "id", "desk")
+    dom.set.style (desk, "display", "flex")
+    dom.set.style (desk, "gap", "16px")
+    dom.set.style (desk, "align-items", "flex-start")
+    webterm.place (TERMINAL.DEFAULT, desk)
+    --}}}
+    --{{{  the second terminal
+    webterm.open (36, 6, second)
+    webterm.set.title (second, "The second terminal")
+    webterm.place (second, desk)
+    webterm.listen (queue, second)
+    -- its element is an element like any other
+    webterm.node (second, node)
+    dom.set.style (node, "background", "#eef3fb")
+    dom.set.style (node, "padding", "6px")
+    dom.get.node (node, "parentNode", parent)
+    dom.same (parent, desk, same)
+    IF
+      same
+        out.string ("the second terminal is next to the first*n", 0, scr!)
+      TRUE
+        out.string ("the second terminal is not where it was put*n", 0, scr!)
+    dom.release (parent)
+    dom.release (node)
+    --}}}
+    out.string ("keys: h hide, s show, n narrower, w wider, ? sizes, q end*n", 0, scr!)
+    SHARED! CHAN BYTE to.second:
+    CHAN BYTE from.second:
+    CHAN BOOL kill.screen, stop.clock:
+    CHAN DOM.EVENT events:
+    PAR
+      webterm.screen (second, to.second?, kill.screen?)
+      webterm.keyboard (second, from.second!)
+      clock (stop.clock?, to.second!)
+      dom.pump (queue, events!)
+      SEQ
+        INITIAL INT typed IS 0:
+        INITIAL BOOL running IS TRUE:
+        WHILE running
+          ALT
+            --{{{  a key of the first terminal: a command
+            BYTE ch:
+            kyb ? ch
+              CASE ch
+                'h'
+                  SEQ
+                    webterm.hide (second)
+                    -- a terminal that is not to be seen goes on working
+                    CLAIM to.second!
+                      SEQ
+                        cursor.x.y (1, 4, to.second!)
+                        out.string ("written while hidden", 0, to.second!)
+                        to.second ! FLUSH
+                    out.string ("the second terminal is hidden*n", 0, scr!)
+                's'
+                  SEQ
+                    webterm.show (second)
+                    out.string ("the second terminal is shown*n", 0, scr!)
+                'n'
+                  webterm.set.size (second, 28, 4)
+                'w'
+                  webterm.set.size (second, 36, 6)
+                '?'
+                  --{{{  ask both for their sizes
+                  INT columns, rows:
+                  SEQ
+                    webterm.get.size (TERMINAL.DEFAULT, columns, rows)
+                    out.string ("sizes: ", 0, scr!)
+                    out.int (columns, 0, scr!)
+                    out.string (" by ", 0, scr!)
+                    out.int (rows, 0, scr!)
+                    webterm.get.size (second, columns, rows)
+                    out.string (" and ", 0, scr!)
+                    out.int (columns, 0, scr!)
+                    out.string (" by ", 0, scr!)
+                    out.int (rows, 0, scr!)
+                    out.string ("*n", 0, scr!)
+                  --}}}
+                'q'
+                  running := FALSE
+                ELSE
+                  SKIP
+            --}}}
+            --{{{  a key of the second: shown there, and reported here
+            BYTE ch:
+            from.second ? ch
+              SEQ
+                CLAIM to.second!
+                  SEQ
+                    cursor.x.y (BYTE (1 + (typed \ 24)), 3, to.second!)
+                    IF
+                      (ch >= ' ') AND (ch < 127)
+                        to.second ! ch
+                      TRUE
+                        to.second ! '?'
+                    to.second ! FLUSH
+                typed := typed + 1
+                out.string ("typed into the second terminal: ", 0, scr!)
+                out.int (INT ch, 0, scr!)
+                out.string ("*n", 0, scr!)
+            --}}}
+            --{{{  a terminal has another size
+            DOM.EVENT event:
+            events ? event
+              IF
+                (event[type] = DOM.ET.RESIZE) AND (event[id] = (INT second))
+                  say.size ("the second terminal", event[x], event[y], scr!)
+                event[type] = DOM.ET.RESIZE
+                  say.size ("the terminal of the page", event[x], event[y], scr!)
+                TRUE
+                  SKIP
+            --}}}
+        --{{{  end the four processes
+        stop.clock ! TRUE
+        -- the keyboard process of a terminal that is closed sends 255 and ends
+        webterm.close (second)
+        INITIAL BYTE ch IS 0:
+        WHILE ch <> 255
+          from.second ? ch
+        kill.screen ! TRUE
+        -- the pump of a queue that is closed passes its last event on and ends
+        dom.close.queue (queue)
+        DOM.EVENT event:
+        SEQ
+          events ? event
+          WHILE event[type] <> DOM.ET.SHUTDOWN
+            events ? event
+        --}}}
+    dom.release (desk)
+    not.its.own (second, scr!)
+    out.string ("terminals: done*n", 0, scr!)
+:
+--}}}
+
+PROC terminals (CHAN BYTE kyb?, scr!, err!)
+  BOOL page:
+  SEQ
+    dom.available (page)
+    IF
+      page
+        in.the.page (kyb?, scr!)
+      TRUE
+        out.string ("terminals: there is no web page here, and so no terminals to open*n", 0, scr!)
+:

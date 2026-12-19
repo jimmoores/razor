@@ -1,0 +1,7 @@
+# timer-busy-unlimited (timer.c)
+args: timer-busy-unlimited
+status: 0
+stdout:
+| timer: the timeout has come
+| main: all three have ended; later than the timeout: yes; round trips made: yes
+| host: has not had the processor back: yes

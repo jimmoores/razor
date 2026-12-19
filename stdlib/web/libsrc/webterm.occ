@@ -1,0 +1,245 @@
+--
+--	webterm.occ -- the terminals of a web page
+--	Copyright (C) 2026 The Razor developers
+--
+--	This library is free software; you can redistribute it and/or
+--	modify it under the terms of the GNU Lesser General Public
+--	License as published by the Free Software Foundation, either
+--	version 2 of the License, or (at your option) any later version.
+--
+--	This library is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+--	Lesser General Public License for more details.
+--
+--	You should have received a copy of the GNU Lesser General Public
+--	License along with this library.  If not, see
+--	<http://www.gnu.org/licenses/>.
+--
+
+--** The terminals of a web page.
+--
+-- A WebAssembly program in a web page has a terminal there, which its
+-- keyboard, screen and error channels are connected to
+-- ([@ref TERMINAL.DEFAULT]).  This module treats that terminal as a thing
+-- of the page: its size, its title, whether and where it is shown.  It also
+-- makes further terminals ([@ref webterm.open]), each with a keyboard
+-- process and a screen process that have channels of bytes like those of
+-- the program itself, so everything that is written for those channels
+-- (the cursor and colour operations of the course library, for one) works
+-- on them.
+--
+-- There are no terminals of this kind when the program is run from the
+-- command line: ask [@code dom.available] of the dom module first.
+--
+-- @module webterm
+
+#INCLUDE "dom.module"
+#INCLUDE "webterm.inc"
+
+--{{{  externals
+--* @private
+#PRAGMA EXTERNAL "PROC C.webterm.open (VAL INT columns, rows, RESULT TERMINAL term) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.webterm.close (VAL TERMINAL term) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.webterm.size (VAL TERMINAL term, RESULT INT columns, rows) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.webterm.resize (VAL TERMINAL term, VAL INT columns, rows) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.webterm.title (VAL TERMINAL term, VAL []BYTE title) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.webterm.show (VAL TERMINAL term, VAL INT shown) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.webterm.node (VAL TERMINAL term, RESULT DOM.NODE node) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.webterm.place (VAL TERMINAL term, VAL DOM.NODE parent) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.webterm.listen (VAL DOM.QUEUE queue, VAL TERMINAL term) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.webterm.write (VAL TERMINAL term, VAL []BYTE bytes) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC B.webterm.read (VAL TERMINAL term, RESULT INT ch) = 3"
+--}}}
+
+--{{{  a terminal as a thing of the page
+--{{{  PROC webterm.get.size
+--* Get the size of a terminal.
+-- @param term The terminal
+-- @param columns, rows Its size in characters
+PROC webterm.get.size (VAL TERMINAL term, RESULT INT columns, rows)
+  C.webterm.size (term, columns, rows)
+:
+--}}}
+--{{{  PROC webterm.set.size
+--* Change the size of a terminal.
+-- What is on its screen stays, as far as there is room for it: rows that
+-- become shorter lose their ends, and when there are fewer rows than
+-- before, rows go from the top of the screen as long as that does not
+-- take the row of the cursor, and from the bottom after that.  New rows
+-- are added at the bottom.
+-- @param term The terminal
+-- @param columns, rows Its new size in characters
+PROC webterm.set.size (VAL TERMINAL term, VAL INT columns, rows)
+  C.webterm.resize (term, columns, rows)
+:
+--}}}
+--{{{  PROC webterm.listen
+--* Be told when the size of a terminal changes.
+-- Each change, whoever made it, puts a [@code DOM.ET.RESIZE] event into
+-- the queue, with the new columns and rows as its [@code x] and [@code y]
+-- and the terminal as its [@code id].
+-- @param queue A queue of the dom module ([@code dom.open.queue]); the
+--   subscription ends when the queue is closed
+-- @param term The terminal
+PROC webterm.listen (VAL DOM.QUEUE queue, VAL TERMINAL term)
+  C.webterm.listen (queue, term)
+:
+--}}}
+--{{{  PROC webterm.set.title
+--* Give a terminal a title.
+-- The title of [@ref TERMINAL.DEFAULT] is the title of the page (what the
+-- tab of the browser shows); a further terminal has a line above it for
+-- its title.
+-- @param term The terminal
+-- @param title The title
+PROC webterm.set.title (VAL TERMINAL term, VAL []BYTE title)
+  C.webterm.title (term, title)
+:
+--}}}
+--{{{  PROC webterm.hide
+--* Take a terminal out of sight.
+-- It goes on working: what is written to it is there when it is shown
+-- again.
+-- @param term The terminal
+PROC webterm.hide (VAL TERMINAL term)
+  C.webterm.show (term, 0)
+:
+--}}}
+--{{{  PROC webterm.show
+--* Show a terminal that was hidden.
+-- @param term The terminal
+PROC webterm.show (VAL TERMINAL term)
+  C.webterm.show (term, 1)
+:
+--}}}
+--{{{  PROC webterm.node
+--* Get the element of the page that is a terminal.
+-- @param term The terminal
+-- @param node A handle of its element, to be released when it is no longer
+--   needed
+PROC webterm.node (VAL TERMINAL term, RESULT DOM.NODE node)
+  C.webterm.node (term, node)
+:
+--}}}
+--{{{  PROC webterm.place
+--* Move a terminal to another place of the page.
+-- A terminal that has the keyboard keeps it.  (An element that is moved
+-- with [@code dom.append] loses the keyboard: that is how browsers are.)
+-- @param term The terminal
+-- @param parent The element that it becomes the last child of
+PROC webterm.place (VAL TERMINAL term, VAL DOM.NODE parent)
+  C.webterm.place (term, parent)
+:
+--}}}
+--}}}
+--{{{  further terminals
+--{{{  PROC webterm.open
+--* Make a further terminal.
+-- It appears below the others.  Run [@ref webterm.screen] and
+-- [@ref webterm.keyboard] to write to it and to read its keys.
+-- @param columns, rows Its size in characters
+-- @param term The terminal, or [@ref TERMINAL.NULL] if the page cannot
+--   make one
+PROC webterm.open (VAL INT columns, rows, RESULT TERMINAL term)
+  C.webterm.open (columns, rows, term)
+:
+--}}}
+--{{{  PROC webterm.close
+--* Remove a terminal that [@ref webterm.open] made.
+-- Its keyboard process ends (see [@ref webterm.keyboard]); what its screen
+-- process still gets is dropped.  [@ref TERMINAL.DEFAULT] cannot be
+-- closed: that, [@ref TERMINAL.NULL], a terminal that was never made and
+-- one that is closed already are failures, counted as those of the dom
+-- module are ([@code dom.error.count]).
+-- @param term The terminal
+PROC webterm.close (VAL TERMINAL term)
+  C.webterm.close (term)
+:
+--}}}
+--{{{  PROC webterm.screen
+--* The screen process of a terminal.
+-- It does what the screen process of a program does: bytes are collected
+-- and written to the terminal at the end of each line, when 255 (the
+-- [@code FLUSH] of the course library) arrives, which is not written
+-- itself, and when sixty-four are waiting.  What is written to a terminal
+-- that has been closed ([@ref webterm.close]) is dropped.  For
+-- [@ref TERMINAL.DEFAULT] (which the program's own screen channel writes
+-- to), [@ref TERMINAL.NULL] or a terminal that was never made it is
+-- dropped too, and each write is a failure ([@code dom.error.count]).
+-- @param term A terminal that [@ref webterm.open] made
+-- @param in The bytes for the terminal
+-- @param kill Any value ends the process, after it has written what it
+--   was holding
+PROC webterm.screen (VAL TERMINAL term, CHAN BYTE in?, CHAN BOOL kill?)
+  VAL INT BUFFER.SIZE IS 64:
+  [BUFFER.SIZE]BYTE buffer:
+  INITIAL INT length IS 0:
+  INITIAL BOOL running IS TRUE:
+  WHILE running
+    INITIAL BOOL flush IS FALSE:
+    SEQ
+      PRI ALT
+        BYTE ch:
+        in ? ch
+          IF
+            ch = #FF
+              flush := TRUE
+            TRUE
+              SEQ
+                buffer[length] := ch
+                length := length + 1
+                flush := ((ch = '*n') OR (ch = '*c')) OR (length = BUFFER.SIZE)
+        BOOL any:
+        kill ? any
+          flush, running := TRUE, FALSE
+      IF
+        flush AND (length > 0)
+          SEQ
+            #PRAGMA DEFINED buffer
+            C.webterm.write (term, [buffer FOR length])
+            length := 0
+        TRUE
+          SKIP
+:
+--}}}
+--{{{  PROC webterm.keyboard
+--* The keyboard process of a terminal.
+-- It sends the bytes that are typed into the terminal while it has the
+-- keyboard (the user clicks on it for that), as the keyboard channel of a
+-- program gets them: one byte for a character key, several for a key such
+-- as an arrow.  Control-C is a byte like any other here.  When the
+-- terminal has been closed ([@ref webterm.close]) the process sends 255
+-- and ends; whoever reads the channel must take the bytes up to that one.
+-- It does the same at once for [@ref TERMINAL.DEFAULT] (whose keys come
+-- on the program's own keyboard channel), [@ref TERMINAL.NULL] or a
+-- terminal that was never made, which is a failure
+-- ([@code dom.error.count]).
+-- @param term A terminal that [@ref webterm.open] made
+-- @param out The bytes typed
+PROC webterm.keyboard (VAL TERMINAL term, CHAN BYTE out!)
+  INITIAL BOOL running IS TRUE:
+  WHILE running
+    INT ch:
+    SEQ
+      B.webterm.read (term, ch)
+      IF
+        ch < 0
+          SEQ
+            out ! #FF
+            running := FALSE
+        TRUE
+          out ! BYTE ch
+:
+--}}}
+--}}}

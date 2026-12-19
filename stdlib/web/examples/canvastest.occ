@@ -1,0 +1,787 @@
+--
+--	canvastest.occ -- test of the canvas module
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+
+--** Test of the canvas module.
+--
+-- The program draws with every operation of the module and reads the
+-- pixels back to see whether the right ones have the right colours; it
+-- writes a line for each check.  What it leaves in the canvas at the end
+-- is a small picture with known pixels, for whoever wants to look at the
+-- canvas from outside ([@code make check] does).
+--
+-- The program ends with a line that says how many checks failed, and as a
+-- failed program when that is not none.
+
+#INCLUDE "course.module"
+#INCLUDE "canvas.module"
+
+--{{{  reporting
+--* Say whether something is as it should be, and count.
+PROC check (VAL BOOL ok, VAL []BYTE what, INT checks, failures, CHAN BYTE out!)
+  SEQ
+    checks := checks + 1
+    IF
+      ok
+        out.string ("ok    ", 0, out!)
+      TRUE
+        SEQ
+          failures := failures + 1
+          out.string ("FAILED ", 0, out!)
+    out.string (what, 0, out!)
+    out.string ("*n", 0, out!)
+:
+
+--* Check a number.
+PROC check.int (VAL INT got, expected, VAL []BYTE what, INT checks, failures, CHAN BYTE out!)
+  SEQ
+    check (got = expected, what, checks, failures, out!)
+    IF
+      got = expected
+        SKIP
+      TRUE
+        SEQ
+          out.string ("       it is ", 0, out!)
+          out.int (got, 0, out!)
+          out.string ("*n", 0, out!)
+:
+
+--* Check the colour of a pixel ([@code #AARRGGBB]).
+PROC check.pixel (VAL DOM.NODE canvas, VAL INT x, y, expected, VAL []BYTE what, INT checks, failures, CHAN BYTE out!)
+  INT colour:
+  SEQ
+    canvas.get.pixel (canvas, x, y, colour)
+    check (colour = expected, what, checks, failures, out!)
+    IF
+      colour = expected
+        SKIP
+      TRUE
+        SEQ
+          out.string ("       the pixel at ", 0, out!)
+          out.int (x, 0, out!)
+          out.string (", ", 0, out!)
+          out.int (y, 0, out!)
+          out.string (" is ", 0, out!)
+          out.hex (colour, 0, out!)
+          out.string (", not ", 0, out!)
+          out.hex (expected, 0, out!)
+          out.string ("*n", 0, out!)
+:
+
+--* Whether two texts are the same.
+BOOL FUNCTION same.text (VAL []BYTE a, b)
+  BOOL same:
+  VALOF
+    IF
+      (SIZE a) <> (SIZE b)
+        same := FALSE
+      IF i = 0 FOR SIZE a
+        a[i] <> b[i]
+          same := FALSE
+      TRUE
+        same := TRUE
+    RESULT same
+:
+
+--* Count the pixels of a rectangle that something has been drawn on.
+PROC count.drawn (VAL DOM.NODE canvas, VAL INT x, y, width, height, RESULT INT drawn)
+  MOBILE [][]INT area:
+  SEQ
+    area := MOBILE [height][width]INT
+    canvas.get.pixels (canvas, x, y, area)
+    drawn := 0
+    SEQ row = 0 FOR height
+      SEQ column = 0 FOR width
+        IF
+          area[row][column] <> 0
+            drawn := drawn + 1
+          TRUE
+            SKIP
+:
+--}}}
+
+--{{{  colours of the tests
+VAL INT SOLID IS #FF000000:
+VAL INT NOTHING IS 0:
+VAL INT BLUE IS #336699:
+VAL INT GREEN IS #00FF00:
+VAL INT RED IS #FF0000:
+--}}}
+
+--{{{  PROC test.canvases
+PROC test.canvases (RESULT DOM.NODE canvas, INT checks, failures, CHAN BYTE out!)
+  DOM.NODE node:
+  MOBILE []BYTE text:
+  REAL64 ratio:
+  REAL32 r:
+  INT w, h, errors:
+  BOOL b:
+  SEQ
+    canvas.available (b)
+    check (b, "canvas.available: there is a page to draw in", checks, failures, out!)
+    canvas.open (64, 48, canvas)
+    dom.valid (canvas, b)
+    check (b, "canvas.open: a canvas", checks, failures, out!)
+    canvas.get.size (canvas, w, h)
+    check ((w = 64) AND (h = 48), "canvas.get.size: its bitmap has the size asked for", checks, failures, out!)
+    canvas.get.display.size (canvas, w, h)
+    check ((w = 64) AND (h = 48), "canvas.get.display.size: and it is shown at that size", checks, failures, out!)
+    dom.get.node (canvas, "parentNode", node)
+    dom.same (node, DOM.STAGE, b)
+    check (b, "it is in the stage of the page", checks, failures, out!)
+    dom.release (node)
+    check.pixel (canvas, 5, 5, NOTHING, "and transparent", checks, failures, out!)
+
+    canvas.find ("canvas.razor-web-canvas", node)
+    dom.same (node, canvas, b)
+    check (b, "canvas.find: finds it", checks, failures, out!)
+    dom.release (node)
+    canvas.find ("#razor", node)
+    check (node = DOM.NULL, "canvas.find: DOM.NULL for an element that is not a canvas", checks, failures, out!)
+    canvas.find ("#no-such-thing", node)
+    check (node = DOM.NULL, "canvas.find: and for nothing", checks, failures, out!)
+
+    canvas.pixel.ratio (r)
+    dom.get.real (DOM.WINDOW, "devicePixelRatio", ratio)
+    check ((r > 0.0) AND (r = (REAL32 ROUND ratio)), "canvas.pixel.ratio: what the browser says", checks, failures, out!)
+
+    canvas.context (canvas, node)
+    dom.get.string (node, "lineCap", text)
+    check (same.text (text, "square"), "canvas.context: the context of the canvas, where lines have square ends", checks, failures, out!)
+    dom.set.string (node, "fillStyle", "#102030")
+    canvas.fill.rect (canvas, 0, 0, 1, 1)
+    check.pixel (canvas, 0, 0, SOLID \/ #102030, "what is set through the context holds for the operations of the module", checks, failures, out!)
+    dom.release (node)
+    canvas.clear (canvas)
+
+    --{{{  a canvas that the module has not made, whose context the program takes first
+    DOM.NODE other, found:
+    SEQ
+      dom.add (DOM.STAGE, "canvas", "", other)
+      dom.set.attribute (other, "id", "other")
+      canvas.context (other, node)
+      dom.get.string (node, "lineCap", text)
+      check (same.text (text, "square"), "canvas.context: a canvas of the page has square ends from there on", checks, failures, out!)
+      dom.set.string (node, "lineCap", "round")
+      canvas.find ("#other", found)
+      canvas.set.stroke (found, GREEN)
+      canvas.line (found, 2, 2, 8, 2)
+      check.pixel (found, 5, 2, SOLID \/ GREEN, "canvas.find: another handle of it draws on it", checks, failures, out!)
+      dom.get.string (node, "lineCap", text)
+      check (same.text (text, "round"), "and what the program has set through the context stays", checks, failures, out!)
+      dom.release (node)
+      dom.release (found)
+      dom.remove (other)
+      dom.release (other)
+    --}}}
+
+    dom.error.count (errors)
+    check.int (errors, 0, "nothing has failed so far", checks, failures, out!)
+    canvas.fill.rect (DOM.BODY, 0, 0, 1, 1)
+    dom.error.count (errors)
+    check.int (errors, 1, "drawing on something that is not a canvas is a failure", checks, failures, out!)
+    dom.error.text (text)
+    out.string ("      (", 0, out!)
+    out.string (text, 0, out!)
+    out.string (")*n", 0, out!)
+:
+--}}}
+--{{{  PROC test.rectangles
+PROC test.rectangles (VAL DOM.NODE canvas, INT checks, failures, CHAN BYTE out!)
+  INT colour:
+  SEQ
+    canvas.set.fill (canvas, BLUE)
+    canvas.fill.rect (canvas, 2, 3, 10, 5)
+    check.pixel (canvas, 2, 3, SOLID \/ BLUE, "canvas.set.fill, canvas.fill.rect: the first pixel of the rectangle", checks, failures, out!)
+    check.pixel (canvas, 11, 7, SOLID \/ BLUE, "the last", checks, failures, out!)
+    check.pixel (canvas, 12, 7, NOTHING, "the one to the right of it", checks, failures, out!)
+    check.pixel (canvas, 11, 8, NOTHING, "the one below", checks, failures, out!)
+    check.pixel (canvas, 1, 3, NOTHING, "the one to the left of the first", checks, failures, out!)
+    check.pixel (canvas, 2, 2, NOTHING, "the one above", checks, failures, out!)
+
+    canvas.set.fill (canvas, #12AABBCC)
+    canvas.fill.rect (canvas, 20, 3, 2, 2)
+    check.pixel (canvas, 21, 4, SOLID \/ #AABBCC, "canvas.set.fill: what is above the 24 bits of a colour is ignored", checks, failures, out!)
+
+    canvas.set.fill.alpha (canvas, RED, 128)
+    canvas.fill.rect (canvas, 30, 3, 2, 2)
+    canvas.get.pixel (canvas, 30, 3, colour)
+    check (((colour >> 24) /\ #FF) = 128, "canvas.set.fill.alpha: a pixel that is half there", checks, failures, out!)
+    check (((colour /\ #FFFFFF) >= #FE0000) AND ((colour /\ #FFFF) = 0), "and red", checks, failures, out!)
+    canvas.set.fill.alpha (canvas, RED, 0)
+    canvas.fill.rect (canvas, 34, 3, 2, 2)
+    check.pixel (canvas, 34, 3, NOTHING, "canvas.set.fill.alpha: nothing at all", checks, failures, out!)
+    canvas.set.fill.alpha (canvas, RED, 255)
+    canvas.fill.rect (canvas, 38, 3, 2, 2)
+    check.pixel (canvas, 38, 3, SOLID \/ RED, "canvas.set.fill.alpha: solid", checks, failures, out!)
+
+    canvas.clear.rect (canvas, 4, 4, 2, 2)
+    check.pixel (canvas, 4, 4, NOTHING, "canvas.clear.rect: transparent again", checks, failures, out!)
+    check.pixel (canvas, 5, 5, NOTHING, "all of the rectangle", checks, failures, out!)
+    check.pixel (canvas, 6, 5, SOLID \/ BLUE, "and nothing else", checks, failures, out!)
+
+    canvas.set.stroke (canvas, GREEN)
+    canvas.set.line.width (canvas, 1.0)
+    canvas.stroke.rect (canvas, 20, 10, 8, 6)
+    check.pixel (canvas, 20, 10, SOLID \/ GREEN, "canvas.set.stroke, canvas.stroke.rect: the corners of the rectangle", checks, failures, out!)
+    check.pixel (canvas, 27, 10, SOLID \/ GREEN, "top right", checks, failures, out!)
+    check.pixel (canvas, 20, 15, SOLID \/ GREEN, "bottom left", checks, failures, out!)
+    check.pixel (canvas, 27, 15, SOLID \/ GREEN, "bottom right", checks, failures, out!)
+    check.pixel (canvas, 24, 10, SOLID \/ GREEN, "an edge", checks, failures, out!)
+    check.pixel (canvas, 24, 12, NOTHING, "nothing inside", checks, failures, out!)
+    check.pixel (canvas, 28, 10, NOTHING, "nothing outside", checks, failures, out!)
+    check.pixel (canvas, 19, 15, NOTHING, "on either side", checks, failures, out!)
+
+    canvas.set.stroke.alpha (canvas, RED, 128)
+    canvas.stroke.rect (canvas, 40, 10, 4, 4)
+    canvas.get.pixel (canvas, 40, 10, colour)
+    check (((colour >> 24) /\ #FF) = 128, "canvas.set.stroke.alpha: an outline that is half there", checks, failures, out!)
+    canvas.set.stroke (canvas, GREEN)
+:
+--}}}
+--{{{  PROC test.lines
+PROC test.lines (VAL DOM.NODE canvas, INT checks, failures, CHAN BYTE out!)
+  INT drawn:
+  SEQ
+    canvas.clear (canvas)
+    check.pixel (canvas, 6, 5, NOTHING, "canvas.clear: everything is transparent", checks, failures, out!)
+
+    canvas.line (canvas, 5, 20, 15, 20)
+    check.pixel (canvas, 5, 20, SOLID \/ GREEN, "canvas.line: the pixel at one end", checks, failures, out!)
+    check.pixel (canvas, 15, 20, SOLID \/ GREEN, "at the other", checks, failures, out!)
+    check.pixel (canvas, 10, 20, SOLID \/ GREEN, "in between", checks, failures, out!)
+    check.pixel (canvas, 4, 20, NOTHING, "not the one before", checks, failures, out!)
+    check.pixel (canvas, 16, 20, NOTHING, "nor the one after", checks, failures, out!)
+    check.pixel (canvas, 10, 19, NOTHING, "nor the one above", checks, failures, out!)
+    check.pixel (canvas, 10, 21, NOTHING, "nor the one below", checks, failures, out!)
+    canvas.line (canvas, 30, 5, 30, 12)
+    count.drawn (canvas, 28, 3, 5, 12, drawn)
+    check.int (drawn, 8, "a line down: eight pixels", checks, failures, out!)
+
+    canvas.set.line.width (canvas, 3.0)
+    canvas.line (canvas, 40, 20, 50, 20)
+    check.pixel (canvas, 45, 19, SOLID \/ GREEN, "canvas.set.line.width: a line of three pixels, the one above", checks, failures, out!)
+    check.pixel (canvas, 45, 21, SOLID \/ GREEN, "the one below", checks, failures, out!)
+    check.pixel (canvas, 45, 22, NOTHING, "and no further", checks, failures, out!)
+    canvas.set.line.width (canvas, 1.0)
+
+    canvas.line (canvas, 5, 30, 15, 40)
+    count.drawn (canvas, 5, 30, 11, 11, drawn)
+    check ((drawn >= 11) AND (drawn <= 33), "a line across: the pixels along it", checks, failures, out!)
+    check.pixel (canvas, 15, 30, NOTHING, "none far from it", checks, failures, out!)
+:
+--}}}
+--{{{  PROC test.paths
+PROC test.paths (VAL DOM.NODE canvas, INT checks, failures, CHAN BYTE out!)
+  VAL REAL32 QUARTER IS 1.5707964:
+  INT colour, drawn:
+  SEQ
+    canvas.clear (canvas)
+    canvas.set.fill (canvas, BLUE)
+    --{{{  a triangle
+    canvas.begin.path (canvas)
+    canvas.move.to (canvas, 10, 10)
+    canvas.line.to (canvas, 30, 10)
+    canvas.line.to (canvas, 30, 30)
+    canvas.close.path (canvas)
+    canvas.fill (canvas)
+    check.pixel (canvas, 25, 14, SOLID \/ BLUE, "a path of three points, filled: inside the triangle", checks, failures, out!)
+    check.pixel (canvas, 14, 25, NOTHING, "outside it", checks, failures, out!)
+    canvas.stroke (canvas)
+    check.pixel (canvas, 20, 10, SOLID \/ GREEN, "canvas.stroke: the same path drawn, an edge", checks, failures, out!)
+    check.pixel (canvas, 30, 20, SOLID \/ GREEN, "another, which canvas.close.path made", checks, failures, out!)
+    check.pixel (canvas, 25, 14, SOLID \/ BLUE, "the inside as it was", checks, failures, out!)
+    --}}}
+    --{{{  a path that is not closed
+    canvas.begin.path (canvas)
+    canvas.move.to (canvas, 40, 10)
+    canvas.line.to (canvas, 50, 10)
+    canvas.move.to (canvas, 40, 14)
+    canvas.line.to (canvas, 50, 14)
+    canvas.stroke (canvas)
+    check.pixel (canvas, 45, 10, SOLID \/ GREEN, "canvas.move.to: two lines in one path, the first", checks, failures, out!)
+    check.pixel (canvas, 45, 14, SOLID \/ GREEN, "the second", checks, failures, out!)
+    check.pixel (canvas, 45, 12, NOTHING, "and nothing between them", checks, failures, out!)
+    --}}}
+    --{{{  rectangles in a path
+    canvas.begin.path (canvas)
+    canvas.rect (canvas, 40, 20, 4, 4)
+    canvas.rect (canvas, 50, 20, 4, 4)
+    canvas.fill (canvas)
+    check.pixel (canvas, 40, 20, SOLID \/ BLUE, "canvas.rect: two rectangles filled at once, the first", checks, failures, out!)
+    check.pixel (canvas, 53, 23, SOLID \/ BLUE, "the second", checks, failures, out!)
+    check.pixel (canvas, 44, 20, NOTHING, "and nothing between them", checks, failures, out!)
+    --}}}
+    --{{{  an arc
+    canvas.begin.path (canvas)
+    canvas.move.to (canvas, 10, 40)
+    canvas.arc (canvas, 10, 40, 7, 0.0, QUARTER)
+    canvas.close.path (canvas)
+    canvas.fill (canvas)
+    check.pixel (canvas, 13, 43, SOLID \/ BLUE, "canvas.arc: a quarter of a disc, inside it", checks, failures, out!)
+    check.pixel (canvas, 7, 37, NOTHING, "the quarter opposite", checks, failures, out!)
+    check.pixel (canvas, 13, 37, NOTHING, "the quarter above", checks, failures, out!)
+    check.pixel (canvas, 16, 46, NOTHING, "beyond the arc", checks, failures, out!)
+    --}}}
+    --{{{  circles
+    canvas.fill.circle (canvas, 30, 40, 6)
+    check.pixel (canvas, 30, 40, SOLID \/ BLUE, "canvas.fill.circle: the centre", checks, failures, out!)
+    check.pixel (canvas, 34, 40, SOLID \/ BLUE, "near the rim", checks, failures, out!)
+    check.pixel (canvas, 30, 47, NOTHING, "beyond it", checks, failures, out!)
+    count.drawn (canvas, 23, 33, 15, 15, drawn)
+    check ((drawn > 100) AND (drawn < 150), "about as many pixels as a disc of that radius has", checks, failures, out!)
+    canvas.stroke.circle (canvas, 50, 40, 6)
+    check.pixel (canvas, 50, 40, NOTHING, "canvas.stroke.circle: not the centre", checks, failures, out!)
+    canvas.get.pixel (canvas, 56, 40, colour)
+    check ((((colour >> 24) /\ #FF) >= 128) AND ((colour /\ #FFFFFF) = GREEN), "the rim", checks, failures, out!)
+    count.drawn (canvas, 43, 33, 15, 15, drawn)
+    check ((drawn > 30) AND (drawn < 80), "about as many pixels as a circle of that radius has", checks, failures, out!)
+    --}}}
+:
+--}}}
+--{{{  PROC test.text
+PROC test.text (VAL DOM.NODE canvas, INT checks, failures, CHAN BYTE out!)
+  INT four, two, none, filled, stroked:
+  SEQ
+    canvas.clear (canvas)
+    canvas.set.font (canvas, "16px monospace")
+    canvas.measure.text (canvas, "MMMM", four)
+    canvas.measure.text (canvas, "MM", two)
+    canvas.measure.text (canvas, "", none)
+    check ((two >= 8) AND (two <= 24), "canvas.set.font, canvas.measure.text: two letters of 16 pixels", checks, failures, out!)
+    check ((four >= ((2 * two) - 1)) AND (four <= (2 * two)), "four letters are twice as wide", checks, failures, out!)
+    check.int (none, 0, "no text has no width", checks, failures, out!)
+    count.drawn (canvas, 0, 0, 64, 48, filled)
+    check.int (filled, 0, "measuring draws nothing", checks, failures, out!)
+
+    canvas.set.fill (canvas, BLUE)
+    canvas.fill.text (canvas, "MM", 2, 20)
+    count.drawn (canvas, 2, 4, two, 17, filled)
+    check (filled > 40, "canvas.fill.text: letters above the base line, as wide as measured", checks, failures, out!)
+    count.drawn (canvas, 2 + two, 0, 62 - two, 48, stroked)
+    check.int (stroked, 0, "and nothing to the right of them", checks, failures, out!)
+    count.drawn (canvas, 0, 26, 64, 22, stroked)
+    check.int (stroked, 0, "or far below", checks, failures, out!)
+
+    canvas.stroke.text (canvas, "MM", 2, 44)
+    count.drawn (canvas, 2, 28, two, 17, stroked)
+    check (stroked > 40, "canvas.stroke.text: outlines of letters", checks, failures, out!)
+
+    canvas.set.font (canvas, "32px monospace")
+    canvas.measure.text (canvas, "MM", four)
+    check ((four >= ((2 * two) - 2)) AND (four <= ((2 * two) + 2)), "canvas.set.font: letters twice the size are twice as wide", checks, failures, out!)
+    canvas.measure.text (canvas, "*#C3*#A4*#E2*#82*#AC", two)
+    check ((two >= (four - 2)) AND (two <= (four + 2)), "two characters that are five bytes of UTF-8 are as wide as two letters", checks, failures, out!)
+:
+--}}}
+--{{{  PROC test.transformations
+PROC test.transformations (VAL DOM.NODE canvas, INT checks, failures, CHAN BYTE out!)
+  VAL REAL32 QUARTER IS 1.5707964:
+  INT drawn:
+  SEQ
+    canvas.clear (canvas)
+    canvas.set.fill (canvas, RED)
+    canvas.save (canvas)
+    canvas.set.fill (canvas, BLUE)
+    canvas.translate (canvas, 10.0, 5.0)
+    canvas.fill.rect (canvas, 0, 0, 2, 2)
+    check.pixel (canvas, 10, 5, SOLID \/ BLUE, "canvas.translate: the origin is elsewhere", checks, failures, out!)
+    check.pixel (canvas, 0, 0, NOTHING, "and not where it was", checks, failures, out!)
+    canvas.scale (canvas, 2.0, 3.0)
+    canvas.fill.rect (canvas, 2, 2, 1, 1)
+    count.drawn (canvas, 14, 11, 2, 3, drawn)
+    check.int (drawn, 6, "canvas.scale: one pixel is two by three", checks, failures, out!)
+    check.pixel (canvas, 16, 11, NOTHING, "and no more", checks, failures, out!)
+    check.pixel (canvas, 14, 14, NOTHING, "in either direction", checks, failures, out!)
+    canvas.clear (canvas)
+    check.pixel (canvas, 10, 5, NOTHING, "canvas.clear: clears all of the canvas whatever the transformation", checks, failures, out!)
+    check.pixel (canvas, 14, 11, NOTHING, "all of it", checks, failures, out!)
+    canvas.fill.rect (canvas, 2, 2, 1, 1)
+    check.pixel (canvas, 14, 11, SOLID \/ BLUE, "and leaves the transformation as it is", checks, failures, out!)
+    canvas.restore (canvas)
+    canvas.fill.rect (canvas, 0, 0, 1, 1)
+    check.pixel (canvas, 0, 0, SOLID \/ RED, "canvas.save, canvas.restore: the origin and the colour are back", checks, failures, out!)
+
+    canvas.save (canvas)
+    canvas.translate (canvas, 40.0, 20.0)
+    canvas.rotate (canvas, QUARTER)
+    canvas.fill.rect (canvas, 0, 0, 6, 2)
+    count.drawn (canvas, 38, 20, 2, 6, drawn)
+    check.int (drawn, 12, "canvas.rotate: a quarter turn makes a rectangle lying down stand up", checks, failures, out!)
+    check.pixel (canvas, 41, 20, NOTHING, "where it would have been is nothing", checks, failures, out!)
+    canvas.reset.transform (canvas)
+    canvas.fill.rect (canvas, 50, 30, 2, 2)
+    check.pixel (canvas, 50, 30, SOLID \/ RED, "canvas.reset.transform: coordinates are pixels again", checks, failures, out!)
+    canvas.restore (canvas)
+:
+--}}}
+--{{{  PROC test.rasters
+PROC test.rasters (VAL DOM.NODE canvas, INT checks, failures, CHAN BYTE out!)
+  --{{{  FUNCTION colour.of
+  --* The pixel of the test raster at a place: red tells the column, green the row.
+  INT FUNCTION colour.of (VAL INT x, y) IS (((x + 1) * #200000) \/ ((y + 1) * #3000)) \/ #AA:
+  --}}}
+  [4][6]INT raster:
+  [3][5]INT area:
+  INT errors, before:
+  SEQ
+    canvas.clear (canvas)
+    SEQ y = 0 FOR 4
+      SEQ x = 0 FOR 6
+        raster[y][x] := colour.of (x, y)
+    -- what a program leaves above the colour does not show
+    raster[0][0] := raster[0][0] \/ #55000000
+    --{{{  a whole raster
+    canvas.put.raster (canvas, raster, 3, 2)
+    check.pixel (canvas, 3, 2, SOLID \/ colour.of (0, 0), "canvas.put.raster: the first pixel of a raster of six by four", checks, failures, out!)
+    check.pixel (canvas, 8, 2, SOLID \/ colour.of (5, 0), "the last of its first row", checks, failures, out!)
+    check.pixel (canvas, 3, 5, SOLID \/ colour.of (0, 3), "the first of its last row", checks, failures, out!)
+    check.pixel (canvas, 8, 5, SOLID \/ colour.of (5, 3), "the last", checks, failures, out!)
+    check.pixel (canvas, 5, 4, SOLID \/ colour.of (2, 2), "one in the middle", checks, failures, out!)
+    check.pixel (canvas, 9, 2, NOTHING, "nothing to the right", checks, failures, out!)
+    check.pixel (canvas, 3, 6, NOTHING, "nothing below", checks, failures, out!)
+    --}}}
+    --{{{  a raster replaces what was there
+    canvas.set.fill (canvas, RED)
+    canvas.fill.rect (canvas, 20, 2, 10, 10)
+    raster[1][1] := 0
+    canvas.put.raster (canvas, raster, 22, 4)
+    check.pixel (canvas, 23, 5, SOLID, "a black pixel of a raster is black, not what was there", checks, failures, out!)
+    check.pixel (canvas, 21, 3, SOLID \/ RED, "around the raster nothing has changed", checks, failures, out!)
+    raster[1][1] := colour.of (1, 1)
+    --}}}
+    --{{{  a part of a raster
+    canvas.put.raster.part (canvas, raster, 2, 1, 3, 2, 40, 30)
+    check.pixel (canvas, 40, 30, SOLID \/ colour.of (2, 1), "canvas.put.raster.part: the first pixel of a part of three by two", checks, failures, out!)
+    check.pixel (canvas, 42, 31, SOLID \/ colour.of (4, 2), "the last", checks, failures, out!)
+    check.pixel (canvas, 43, 30, NOTHING, "nothing to the right", checks, failures, out!)
+    check.pixel (canvas, 40, 32, NOTHING, "nothing below", checks, failures, out!)
+    dom.error.count (before)
+    canvas.put.raster.part (canvas, raster, 4, 0, 3, 1, 0, 40)
+    dom.error.count (errors)
+    check.int (errors - before, 1, "a part that is not inside the raster is a failure", checks, failures, out!)
+    check.pixel (canvas, 0, 40, NOTHING, "and draws nothing", checks, failures, out!)
+    --}}}
+    --{{{  reading
+    canvas.get.pixels (canvas, 6, 3, area)
+    check ((area[0][0] = (SOLID \/ colour.of (3, 1))) AND (area[2][2] = (SOLID \/ colour.of (5, 3))), "canvas.get.pixels: five by three pixels, those that are drawn", checks, failures, out!)
+    check ((area[0][3] = NOTHING) AND (area[2][4] = NOTHING), "and those that are not", checks, failures, out!)
+    canvas.set.fill (canvas, BLUE)
+    canvas.fill.rect (canvas, 60, 44, 4, 4)
+    canvas.get.pixels (canvas, 62, 46, area)
+    check ((area[0][0] = (SOLID \/ BLUE)) AND (area[1][1] = (SOLID \/ BLUE)), "a rectangle that reaches beyond the canvas: the pixels of the canvas", checks, failures, out!)
+    check (((area[0][2] = NOTHING) AND (area[2][0] = NOTHING)) AND (area[2][4] = NOTHING), "and nothing for the rest", checks, failures, out!)
+    --}}}
+:
+--}}}
+--{{{  PROC test.sizes
+PROC test.sizes (VAL DOM.NODE canvas, INT checks, failures, CHAN BYTE out!)
+  INT w, h:
+  SEQ
+    canvas.set.fill (canvas, RED)
+    canvas.set.size (canvas, 32, 16)
+    canvas.get.size (canvas, w, h)
+    check ((w = 32) AND (h = 16), "canvas.set.size: the bitmap has the new size", checks, failures, out!)
+    canvas.get.display.size (canvas, w, h)
+    check ((w = 64) AND (h = 48), "and is shown at the old one", checks, failures, out!)
+    check.pixel (canvas, 3, 2, NOTHING, "it is transparent", checks, failures, out!)
+    canvas.fill.rect (canvas, 0, 0, 1, 1)
+    check.pixel (canvas, 0, 0, SOLID, "and the fill colour is the black of a new canvas", checks, failures, out!)
+    canvas.set.stroke (canvas, GREEN)
+    canvas.line (canvas, 4, 4, 8, 4)
+    check.pixel (canvas, 8, 4, SOLID \/ GREEN, "lines still have square ends", checks, failures, out!)
+    --{{{  the size set through another handle of the same canvas
+    DOM.NODE other:
+    SEQ
+      dom.get.node (canvas, "", other)
+      canvas.set.size (other, 32, 16)
+      dom.release (other)
+      check.pixel (canvas, 8, 4, NOTHING, "set through another handle of the same canvas: transparent again", checks, failures, out!)
+      canvas.set.stroke (canvas, GREEN)
+      canvas.line (canvas, 4, 4, 8, 4)
+      check.pixel (canvas, 8, 4, SOLID \/ GREEN, "and lines have square ends for every handle of it", checks, failures, out!)
+    --}}}
+
+    canvas.set.display.size (canvas, 128, 64)
+    canvas.get.display.size (canvas, w, h)
+    check ((w = 128) AND (h = 64), "canvas.set.display.size: shown at another size", checks, failures, out!)
+    canvas.get.size (canvas, w, h)
+    check ((w = 32) AND (h = 16), "with the same bitmap", checks, failures, out!)
+    check.pixel (canvas, 8, 4, SOLID \/ GREEN, "and what was drawn", checks, failures, out!)
+    --{{{  a canvas with a border and a padding
+    dom.set.style (canvas, "border", "2px solid black")
+    dom.set.style (canvas, "padding", "3px 5px")
+    canvas.get.display.size (canvas, w, h)
+    check ((w = 128) AND (h = 64), "with a border and a padding: still the size that the bitmap is shown at", checks, failures, out!)
+    canvas.set.display.size (canvas, 100, 50)
+    canvas.get.display.size (canvas, w, h)
+    check ((w = 100) AND (h = 50), "canvas.set.display.size: canvas.get.display.size gives the size back", checks, failures, out!)
+    -- the width and height of the style are those of the border box
+    dom.set.style (canvas, "box-sizing", "border-box")
+    canvas.set.display.size (canvas, 90, 40)
+    canvas.get.display.size (canvas, w, h)
+    check ((w = 90) AND (h = 40), "also where the style counted border and padding in (box-sizing)", checks, failures, out!)
+    dom.set.style (canvas, "padding", "6px")
+    canvas.get.display.size (canvas, w, h)
+    check ((w = 90) AND (h = 40), "and a padding changed afterwards comes round that size as well", checks, failures, out!)
+    dom.set.style (canvas, "padding", "0.25px")
+    canvas.set.display.size (canvas, 100, 50)
+    canvas.get.display.size (canvas, w, h)
+    check ((w = 100) AND (h = 50), "with a padding of a quarter of a pixel: the size that it was given", checks, failures, out!)
+    dom.set.style (canvas, "box-sizing", "")
+    dom.set.style (canvas, "padding", "")
+    dom.set.style (canvas, "border", "")
+    --}}}
+    canvas.set.display.size (canvas, 0, -5)
+    canvas.get.display.size (canvas, w, h)
+    check ((w = 1) AND (h = 1), "canvas.set.display.size: a size below one is one", checks, failures, out!)
+    --{{{  a canvas that is sized before it is in the page
+    -- its style counts border and padding in, which the browser does not
+    -- work out for an element that is not in the page
+    DOM.NODE other:
+    INT n:
+    SEQ
+      dom.create ("canvas", other)
+      dom.set.style (other, "display", "block")
+      dom.set.style (other, "box-sizing", "border-box")
+      dom.set.style (other, "padding", "10px")
+      canvas.set.display.size (other, 100, 50)
+      canvas.get.display.size (other, w, h)
+      check ((w = 0) AND (h = 0), "canvas.get.display.size: zero for a canvas that is not in the page", checks, failures, out!)
+      dom.append (DOM.STAGE, other)
+      canvas.get.display.size (other, w, h)
+      check ((w = 100) AND (h = 50), "a canvas sized before it was put into the page, with border and padding counted in: the size that it was given", checks, failures, out!)
+      dom.get.int (other, "clientWidth", n)
+      check.int (n, 120, "and the page shows it so, with the padding round it", checks, failures, out!)
+      dom.get.int (other, "clientHeight", n)
+      check.int (n, 70, "in both directions", checks, failures, out!)
+      dom.remove (other)
+      dom.release (other)
+    --}}}
+    --{{{  a canvas in the page that is not displayed
+    DOM.NODE hidden, box:
+    SEQ
+      canvas.open (40, 20, hidden)
+      canvas.set.display.size (hidden, 80, 40)
+      dom.set.style (hidden, "display", "none")
+      canvas.get.display.size (hidden, w, h)
+      check ((w = 0) AND (h = 0), "canvas.get.display.size: zero for a canvas in the page with display: none", checks, failures, out!)
+      dom.set.style (hidden, "display", "")
+      canvas.get.display.size (hidden, w, h)
+      check ((w = 80) AND (h = 40), "and the size that it was given once it is displayed again", checks, failures, out!)
+      dom.add (DOM.STAGE, "div", "", box)
+      dom.append (box, hidden)
+      dom.set.style (box, "display", "none")
+      canvas.get.display.size (hidden, w, h)
+      check ((w = 0) AND (h = 0), "zero for a canvas in a box with display: none", checks, failures, out!)
+      dom.set.style (box, "display", "")
+      canvas.get.display.size (hidden, w, h)
+      check ((w = 80) AND (h = 40), "and the size again once the box is displayed", checks, failures, out!)
+      dom.set.style (hidden, "visibility", "hidden")
+      canvas.get.display.size (hidden, w, h)
+      check ((w = 80) AND (h = 40), "a canvas that is only invisible (visibility: hidden) keeps its size", checks, failures, out!)
+      dom.remove (box)
+      dom.release (hidden)
+      dom.release (box)
+    --}}}
+    --{{{  a style sheet of the page that counts border and padding in
+    DOM.NODE sheet, sized:
+    INT n:
+    SEQ
+      canvas.open (64, 48, sized)
+      dom.add (DOM.STAGE, "style", "#canvastest-sized { box-sizing: border-box; padding: 7px }", sheet)
+      dom.set.attribute (sized, "id", "canvastest-sized")
+      canvas.get.display.size (sized, w, h)
+      check ((w = 64) AND (h = 48), "a style sheet that counts border and padding in: a canvas is still shown at the size of canvas.open", checks, failures, out!)
+      canvas.set.display.size (sized, 100, 50)
+      canvas.get.display.size (sized, w, h)
+      check ((w = 100) AND (h = 50), "and at that of canvas.set.display.size", checks, failures, out!)
+      dom.get.int (sized, "clientWidth", n)
+      check.int (n, 114, "with the padding of the style sheet round it", checks, failures, out!)
+      -- in the page that razor --html writes, the stage (which has no
+      -- padding) is a flex box, which narrows a canvas in it with its
+      -- border and padding as far as the canvas's min-width: auto allows:
+      -- for this one, shown 50 pixels high with a bitmap of 64 by 48, far
+      -- enough to fit in the stage
+      canvas.set.display.size (sized, 5000, 50)
+      canvas.get.display.size (sized, w, h)
+      dom.get.int (DOM.STAGE, "clientWidth", n)
+      check.int (w + 14, n, "wider than the stage: as wide as the stage with the padding, which canvas.get.display.size gives", checks, failures, out!)
+      check.int (h, 50, "and as high as it was asked to be", checks, failures, out!)
+      dom.remove (sized)
+      dom.remove (sheet)
+      dom.release (sized)
+      dom.release (sheet)
+    --}}}
+    --{{{  a canvas with a border and a padding, opened wider than the stage
+    -- the box in which a canvas in the stage shows its bitmap is no wider
+    -- than the element that the canvas is in, the stage or a box in the
+    -- stage (max-width: 100% in the page that razor --html writes), and
+    -- the border and the padding come round that box; the flex box of
+    -- the stage does not narrow this one with them, since its
+    -- min-width: auto, its height times the aspect ratio of its bitmap
+    -- (40 times 100) as far as max-width allows, is the stage's width
+    DOM.NODE wide, box:
+    INT n, outer:
+    SEQ
+      canvas.open (4000, 40, wide)
+      dom.set.style (wide, "border", "3px solid black")
+      dom.set.style (wide, "padding", "7px")
+      canvas.get.display.size (wide, w, h)
+      dom.get.int (DOM.STAGE, "clientWidth", n)
+      check.int (w, n, "a canvas in the stage opened wider than the stage: shown as wide as the stage", checks, failures, out!)
+      check.int (h, 40, "and as high as it was opened", checks, failures, out!)
+      dom.get.int (wide, "offsetWidth", outer)
+      check.int (outer, n + 20, "with its border and padding round that, beyond the stage", checks, failures, out!)
+      dom.add (DOM.STAGE, "div", "", box)
+      dom.append (box, wide)
+      canvas.get.display.size (wide, w, h)
+      dom.get.int (box, "clientWidth", n)
+      check.int (w, n, "the same canvas in a box in the stage: shown as wide as the box", checks, failures, out!)
+      dom.get.int (wide, "offsetWidth", outer)
+      check.int (outer, n + 20, "with its border and padding round that, beyond the box", checks, failures, out!)
+      dom.remove (box)
+      dom.release (wide)
+      dom.release (box)
+    --}}}
+:
+--}}}
+--{{{  PROC test.server
+--* canvas.server, with two processes that share its channel.
+PROC test.server (VAL DOM.NODE canvas, INT checks, failures, CHAN BYTE out!)
+  --{{{  PROC painter
+  --* Draw the same shapes in a colour of one's own, many times over.
+  PROC painter (VAL INT colour, x, SHARED CHAN CANVAS.COMMAND to!)
+    SEQ i = 0 FOR 20
+      SEQ
+        CLAIM to!
+          SEQ
+            to ! draw.fill.colour; colour
+            to ! draw.fill.rect; x; 2 * i; 8; 2
+        -- let the other painter in
+        RESCHEDULE ()
+  :
+  --}}}
+  SHARED! CHAN CANVAS.COMMAND commands:
+  INT drawn, w:
+  SEQ
+    canvas.set.size (canvas, 64, 48)
+    canvas.set.display.size (canvas, 64, 48)
+    PAR
+      canvas.server (canvas, commands?)
+      SEQ
+        PAR
+          painter (RED, 0, commands!)
+          painter (BLUE, 8, commands!)
+        CLAIM commands!
+          SEQ
+            commands ! draw.stroke.colour; GREEN
+            commands ! draw.line.width; 1.0
+            commands ! draw.stroke.rect; 20; 2; 6; 6
+            commands ! draw.stroke.line; 30; 2; 36; 2
+            commands ! draw.fill.colour; #FFCC00
+            commands ! draw.fill.circle; 44; 6; 4
+            commands ! draw.stroke.circle; 56; 6; 4
+            commands ! draw.font; 14::"14px monospace"
+            commands ! draw.fill.text; 20; 30; 2::"MM"
+            commands ! draw.quit
+    check (TRUE, "canvas.server: ends at draw.quit", checks, failures, out!)
+    check.pixel (canvas, 0, 0, SOLID \/ RED, "two processes that set a colour and draw: the first rectangle of one", checks, failures, out!)
+    check.pixel (canvas, 7, 39, SOLID \/ RED, "its last", checks, failures, out!)
+    check.pixel (canvas, 8, 0, SOLID \/ BLUE, "the first of the other", checks, failures, out!)
+    check.pixel (canvas, 15, 39, SOLID \/ BLUE, "its last", checks, failures, out!)
+    check.pixel (canvas, 20, 2, SOLID \/ GREEN, "draw.stroke.colour, draw.stroke.rect", checks, failures, out!)
+    check.pixel (canvas, 22, 4, NOTHING, "an outline", checks, failures, out!)
+    check.pixel (canvas, 36, 2, SOLID \/ GREEN, "draw.stroke.line", checks, failures, out!)
+    check.pixel (canvas, 44, 6, SOLID \/ #FFCC00, "draw.fill.colour, draw.fill.circle", checks, failures, out!)
+    check.pixel (canvas, 56, 6, NOTHING, "draw.stroke.circle: not its centre", checks, failures, out!)
+    count.drawn (canvas, 51, 1, 11, 11, drawn)
+    check ((drawn > 16) AND (drawn < 60), "but its rim", checks, failures, out!)
+    count.drawn (canvas, 20, 16, 20, 16, drawn)
+    check (drawn > 30, "draw.font, draw.fill.text", checks, failures, out!)
+    canvas.measure.text (canvas, "MM", w)
+    check ((w >= 12) AND (w <= 20), "the server has set the font of the canvas", checks, failures, out!)
+
+    PAR
+      canvas.server (canvas, commands?)
+      CLAIM commands!
+        SEQ
+          commands ! draw.clear
+          commands ! draw.quit
+    count.drawn (canvas, 0, 0, 64, 48, drawn)
+    check.int (drawn, 0, "draw.clear", checks, failures, out!)
+:
+--}}}
+--{{{  PROC picture
+--* What the program leaves in its canvas: stripes of known colours.
+PROC picture (VAL DOM.NODE canvas)
+  [48][64]INT raster:
+  SEQ
+    SEQ y = 0 FOR 48
+      SEQ x = 0 FOR 64
+        INT colour:
+        SEQ
+          IF
+            y < 16
+              colour := #204060
+            y < 32
+              colour := #FF0000 \/ (x * 4)
+            TRUE
+              colour := #0000FF \/ ((y - 32) << 12)
+          raster[y][x] := colour
+    canvas.put.raster (canvas, raster, 0, 0)
+    canvas.set.fill (canvas, #FFCC00)
+    canvas.fill.rect (canvas, 60, 44, 4, 4)
+:
+--}}}
+
+PROC canvastest (CHAN BYTE kyb?, scr!, err!)
+  INT checks, failures, errors:
+  DOM.NODE canvas:
+  BOOL page:
+  SEQ
+    checks, failures := 0, 0
+    canvas.available (page)
+    IF
+      page
+        SEQ
+          test.canvases (canvas, checks, failures, scr!)
+          test.rectangles (canvas, checks, failures, scr!)
+          test.lines (canvas, checks, failures, scr!)
+          test.paths (canvas, checks, failures, scr!)
+          test.text (canvas, checks, failures, scr!)
+          test.transformations (canvas, checks, failures, scr!)
+          test.rasters (canvas, checks, failures, scr!)
+          test.sizes (canvas, checks, failures, scr!)
+          test.server (canvas, checks, failures, scr!)
+          dom.error.count (errors)
+          check.int (errors, 2, "two operations have failed, as they should", checks, failures, scr!)
+          picture (canvas)
+          out.string ("canvastest: ", 0, scr!)
+          out.int (checks, 0, scr!)
+          out.string (" checks, ", 0, scr!)
+          out.int (failures, 0, scr!)
+          out.string (" failed*n", 0, scr!)
+      TRUE
+        out.string ("canvastest: there is no web page here to draw in: nothing tested*n", 0, scr!)
+    IF
+      failures > 0
+        STOP
+      TRUE
+        SKIP
+:

@@ -1,0 +1,18 @@
+--
+--	parkdead.occ -- a blocking call is parked for ever while the other process waits for a channel
+--
+#INCLUDE "say.inc"
+
+#PRAGMA EXTERNAL "PROC C.trap.now (VAL INT how) = 0"
+#PRAGMA EXTERNAL "PROC B.park.forever () = 3"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  CHAN INT c:
+  SEQ
+    say ("before*n", scr!)
+    settle ()
+    PAR
+      B.park.forever ()
+      c ! 1
+    say ("after*n", scr!)
+:

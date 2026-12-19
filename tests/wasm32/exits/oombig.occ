@@ -1,0 +1,14 @@
+--
+--	oombig.occ -- one mobile array that is larger than the memory can be
+--
+#INCLUDE "say.inc"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  MOBILE []BYTE a:
+  SEQ
+    say ("before*n", scr!)
+    settle ()
+    a := MOBILE [MOSTPOS INT]BYTE
+    a[0] := 1
+    say ("after*n", scr!)
+:

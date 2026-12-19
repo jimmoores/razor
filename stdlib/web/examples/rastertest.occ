@@ -1,0 +1,265 @@
+--
+--	rastertest.occ -- test of the webraster module
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+
+--** Test of the webraster module.
+--
+-- The program has three parts.
+--
+-- The first converts events by hand and looks at the results.
+--
+-- The second runs a display that needs no event handling
+-- ([@code raster.display.simple]) with a process that paints the same
+-- picture again and again; it lasts until the close box of the display is
+-- clicked, and then says how many pictures were shown in what time.
+--
+-- The third runs a display with events ([@code raster.display]): every
+-- event is written out, and the key [@code q] makes the program shut the
+-- ring of rasters down.
+--
+-- Somebody has to click and type for the second and third part:
+-- [@code make check] does.
+
+#INCLUDE "course.module"
+#INCLUDE "webraster.module"
+
+--{{{  reporting
+--* Say whether something is as it should be, and count.
+PROC check (VAL BOOL ok, VAL []BYTE what, INT checks, failures, CHAN BYTE out!)
+  SEQ
+    checks := checks + 1
+    IF
+      ok
+        out.string ("ok    ", 0, out!)
+      TRUE
+        SEQ
+          failures := failures + 1
+          out.string ("FAILED ", 0, out!)
+    out.string (what, 0, out!)
+    out.string ("*n", 0, out!)
+:
+
+--* Whether an event is what it should be.
+BOOL FUNCTION is.event (VAL RASTER.EVENT ev, VAL INT type, id, mod, x, y) IS
+  (((ev[type] = type) AND (ev[id] = id)) AND (ev[mod] = mod)) AND (((INT ev[x]) = x) AND ((INT ev[y]) = y)):
+
+--* Write an event out.
+PROC show.event (VAL RASTER.EVENT ev, CHAN BYTE out!)
+  SEQ
+    out.string ("ev ", 0, out!)
+    CASE ev[type]
+      RASTER.ET.SHUTDOWN
+        out.string ("SHUTDOWN", 0, out!)
+      RASTER.ET.QUIT
+        out.string ("QUIT", 0, out!)
+      RASTER.ET.KEYDOWN
+        out.string ("KEYDOWN", 0, out!)
+      RASTER.ET.KEYUP
+        out.string ("KEYUP", 0, out!)
+      RASTER.ET.MOUSEBUTTONDOWN
+        out.string ("BUTTONDOWN", 0, out!)
+      RASTER.ET.MOUSEBUTTONUP
+        out.string ("BUTTONUP", 0, out!)
+      RASTER.ET.MOUSEMOTION
+        out.string ("MOTION", 0, out!)
+      ELSE
+        out.int (ev[type], 0, out!)
+    out ! ' '
+    out.int (ev[id], 0, out!)
+    out ! ' '
+    out.int (ev[mod], 0, out!)
+    out ! ' '
+    out.int (INT ev[x], 0, out!)
+    out ! ' '
+    out.int (INT ev[y], 0, out!)
+    out.string ("*n", 0, out!)
+:
+--}}}
+
+--{{{  PROC test.conversion
+--* raster.convert.event, given events as a subscription with DOM.EF.SDL delivers them.
+PROC test.conversion (INT checks, failures, CHAN BYTE out!)
+  --{{{  PROC convert
+  --* Convert an event that has these fields.
+  PROC convert (VAL INT type, id, mod, x, y, RESULT RASTER.EVENT ev)
+    DOM.EVENT event:
+    SEQ
+      event[type] := type
+      event[target] := DOM.NULL
+      event[id] := id
+      event[mod] := mod
+      event[x] := x
+      event[y] := y
+      event[dx] := 3
+      event[dy] := 4
+      event[buttons] := 1
+      event[time] := 1234
+      raster.convert.event (event, ev)
+  :
+  --}}}
+  RASTER.EVENT ev:
+  SEQ
+    -- (x of a key event is where the key is on the keyboard, which a raster event has no use for)
+    convert (DOM.ET.KEYDOWN, RASTER.KEY.LEFT, RASTER.MOD.LSHIFT, 1, 0, ev)
+    check (is.event (ev, RASTER.ET.KEYDOWN, RASTER.KEY.LEFT, RASTER.MOD.LSHIFT, 0, 0), "raster.convert.event: a key pressed", checks, failures, out!)
+    convert (DOM.ET.KEYUP, INT 'a', 0, 0, 0, ev)
+    check (is.event (ev, RASTER.ET.KEYUP, INT 'a', 0, 0, 0), "a key released", checks, failures, out!)
+    convert (DOM.ET.MOUSEBUTTONDOWN, RASTER.BUTTON.RIGHT, RASTER.MOD.RCTRL, 31, 17, ev)
+    check (is.event (ev, RASTER.ET.MOUSEBUTTONDOWN, RASTER.BUTTON.RIGHT, RASTER.MOD.RCTRL, 31, 17), "a button pressed, and where", checks, failures, out!)
+    convert (DOM.ET.MOUSEBUTTONUP, RASTER.BUTTON.LEFT, 0, -3, 200, ev)
+    check (is.event (ev, RASTER.ET.MOUSEBUTTONUP, RASTER.BUTTON.LEFT, 0, -3, 200), "a button released", checks, failures, out!)
+    convert (DOM.ET.MOUSEMOTION, 0, 0, 5, 7, ev)
+    check (is.event (ev, RASTER.ET.MOUSEMOTION, 0, 0, 5, 7), "the mouse moved", checks, failures, out!)
+    convert (DOM.ET.MOUSEMOTION, 0, 0, 100000, -100000, ev)
+    check (is.event (ev, RASTER.ET.MOUSEMOTION, 0, 0, 32767, -32768), "a place far outside the display: as far as a raster event can say", checks, failures, out!)
+    convert (DOM.ET.QUIT, 0, 0, 0, 0, ev)
+    check (is.event (ev, RASTER.ET.QUIT, 0, 0, 0, 0), "the display is to be closed", checks, failures, out!)
+    convert (DOM.ET.SHUTDOWN, 0, 0, 0, 0, ev)
+    check (is.event (ev, RASTER.ET.SHUTDOWN, 0, 0, 0, 0), "the last event", checks, failures, out!)
+    convert (DOM.ET.RESIZE, 1, 2, 3, 4, ev)
+    check (is.event (ev, -1, 0, 0, 0, 0), "an event that rasters have nothing for gets the type -1", checks, failures, out!)
+:
+--}}}
+--{{{  PROC test.simple
+--{{{  PROC paint
+--* Paint the same picture into every raster that comes by, and count them.
+-- The picture has a block of [@code #204060] in a field of
+-- [@code #C08040], and a red pixel in each corner; nothing is put above
+-- the lowest 24 bits of a pixel, as programs for rasters do.
+-- @param frames How many rasters were painted
+-- @param microseconds How long it took
+PROC paint (CHAN RASTER in?, out!, RESULT INT frames, microseconds)
+  RASTER r:
+  TIMER tim:
+  INT start, now:
+  SEQ
+    frames := 0
+    tim ? start
+    in ? r
+    WHILE (SIZE r) <> 0
+      VAL INT height IS SIZE r:
+      VAL INT width IS SIZE r[0]:
+      SEQ
+        raster.clear (r, #C08040)
+        SEQ y = 8 FOR 16
+          SEQ x = 8 FOR 32
+            r[y][x] := #204060
+        r[0][0] := #FF0000
+        r[0][width - 1] := #FF0000
+        r[height - 1][0] := #FF0000
+        r[height - 1][width - 1] := #FF0000
+        frames := frames + 1
+        out ! r
+        in ? r
+    tim ? now
+    microseconds := now MINUS start
+    -- the raster that ends the ring goes on round it
+    out ! r
+:
+--}}}
+PROC test.simple (CHAN BYTE out!)
+  INT frames, microseconds:
+  SEQ
+    out.string ("simple: a display of 64 by 48, two rasters; its close box ends it*n", 0, out!)
+    CHAN RASTER to.display, from.display:
+    PAR
+      raster.display.simple ("A simple display", 64, 48, 2, to.display?, from.display!)
+      paint (from.display?, to.display!, frames, microseconds)
+    out.string ("simple: closed after ", 0, out!)
+    out.int (frames, 0, out!)
+    out.string (" frames in ", 0, out!)
+    out.int (microseconds / 1000, 0, out!)
+    out.string (" ms*n", 0, out!)
+:
+--}}}
+--{{{  PROC test.events
+--{{{  PROC plain
+--* Fill every raster that comes by with one colour; shut the ring down when told to.
+PROC plain (VAL INT colour, CHAN RASTER in?, out!, CHAN BOOL stop?)
+  RASTER r:
+  INITIAL BOOL running IS TRUE:
+  SEQ
+    in ? r
+    WHILE running
+      SEQ
+        raster.clear (r, colour)
+        out ! r
+        in ? r
+        PRI ALT
+          BOOL any:
+          stop ? any
+            running := FALSE
+          SKIP
+            SKIP
+    -- (a raster of the ring is in hand, as raster.shutdown wants it)
+    raster.shutdown (in?, out!)
+:
+--}}}
+--{{{  PROC report
+--* Write every event out; the key q ends the display.
+PROC report (CHAN RASTER.EVENT events?, CHAN BOOL stop!, CHAN BYTE out!)
+  INITIAL BOOL running IS TRUE:
+  INITIAL BOOL stopping IS FALSE:
+  WHILE running
+    RASTER.EVENT ev:
+    SEQ
+      events ? ev
+      show.event (ev, out!)
+      IF
+        ev[type] = RASTER.ET.SHUTDOWN
+          running := FALSE
+        ((ev[type] = RASTER.ET.KEYDOWN) AND (ev[id] = (INT 'q'))) AND (NOT stopping)
+          SEQ
+            stop ! TRUE
+            stopping := TRUE
+        TRUE
+          SKIP
+:
+--}}}
+PROC test.events (CHAN BYTE out!)
+  SEQ
+    out.string ("events: a display of 80 by 60, one raster; the key q ends it*n", 0, out!)
+    CHAN RASTER to.display, from.display:
+    CHAN RASTER.EVENT events:
+    CHAN BOOL stop:
+    PAR
+      raster.display ("A display with events", 80, 60, 1, to.display?, from.display!, events!)
+      plain (#00AA00, from.display?, to.display!, stop?)
+      report (events?, stop!, out!)
+    out.string ("events: the ring has been shut down*n", 0, out!)
+:
+--}}}
+
+PROC rastertest (CHAN BYTE kyb?, scr!, err!)
+  INT checks, failures:
+  SEQ
+    checks, failures := 0, 0
+    test.conversion (checks, failures, scr!)
+    test.simple (scr!)
+    test.events (scr!)
+    out.string ("rastertest: ", 0, scr!)
+    out.int (checks, 0, scr!)
+    out.string (" checks, ", 0, scr!)
+    out.int (failures, 0, scr!)
+    out.string (" failed*n", 0, scr!)
+    IF
+      failures > 0
+        STOP
+      TRUE
+        SKIP
+:

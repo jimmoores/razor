@@ -1,0 +1,26 @@
+--
+--	delays.occ -- waits of 1, 10, 50, 100 and 250 ms: each must take
+--	longer than it says and not much longer (0.4 s is allowed)
+--
+#INCLUDE "course.module"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  VAL []INT waits IS [1000, 10000, 50000, 100000, 250000]:
+  TIMER tim:
+  INT t0, t1:
+  SEQ
+    SEQ i = 0 FOR SIZE waits
+      SEQ
+        tim ? t0
+        tim ? AFTER t0 PLUS waits[i]
+        tim ? t1
+        IF
+          ((t1 MINUS t0) > waits[i]) AND ((t1 MINUS t0) < (waits[i] + 400000))
+            out.string ("ok ", 0, scr!)
+          TRUE
+            SEQ
+              out.string ("WRONG:", 0, scr!)
+              out.int (t1 MINUS t0, 0, scr!)
+              scr ! ' '
+    out.string ("*n", 0, scr!)
+:

@@ -1,0 +1,36 @@
+--
+--	add-mostneg.occ -- the most negative INT as the constant of an
+--	addition: (MOSTNEG INT) + x with x = -1, 0, 1 for the first character
+--	of standard input a, b, c.  Only the first overflows.
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+#INCLUDE "course.module"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  BYTE ch:
+  INT x, r:
+  SEQ
+    kyb ? ch
+    x := (INT ch) - (INT 'b')
+    out.string ("x = ", 0, scr!)
+    out.int (x, 0, scr!)
+    out.string ("*n", 0, scr!)
+    r := (MOSTNEG INT) + x
+    out.string ("(MOSTNEG INT) + x = ", 0, scr!)
+    out.int (r, 0, scr!)
+    out.string ("*n", 0, scr!)
+:

@@ -1,0 +1,7 @@
+# kbd-shutdown (bcall.c)
+args: kbd-shutdown
+status: 0
+stdout:
+| main: ends
+| host: the function of the keyboard call has been called 1 times
+| host: has been asked to wait 0 times

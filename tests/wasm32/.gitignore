@@ -1,0 +1,4 @@
+# What make check writes: the scratch directory of the tests, and their logs.
+work/
+*.log
+*.trs

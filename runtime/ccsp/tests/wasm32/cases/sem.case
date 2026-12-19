@@ -1,0 +1,12 @@
+# sem (mobile.c)
+args: sem
+status: 0
+stdout:
+| A: has the semaphore
+| B: claims the semaphore
+| C: claims the semaphore
+| A: releases it and claims it again
+| B: has the semaphore
+| C: has the semaphore
+| A: has the semaphore
+| main: all three have ended

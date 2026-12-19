@@ -1,0 +1,17 @@
+# alt-guards (alt.c)
+args: alt-guards
+status: 0
+stdout:
+| drv: a ! 5
+| alt: a is not taken at once; the value of the call is 0
+| alt: b is not ready; the value of the call is 1
+| alt: SKIP
+| alt: a is not taken at once; the value of the call is 0
+| alt: b is not ready; the value of the call is 1
+| alt: SKIP is not wanted; the value of the call is 0
+| hlp: b ! 6
+| alt: b ? 6
+| alt: a ? 5
+| hlp: done
+| drv: done
+| main: all three have ended

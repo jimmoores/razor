@@ -1,0 +1,1273 @@
+--
+--	domtest.occ -- test of the dom module
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+
+--** Test of the dom module.
+--
+-- The first part needs nobody: the program works on elements of its own
+-- and says of every operation whether it did what it should, one line each.
+-- Where an event is needed it makes the browser send one.
+--
+-- The second part is for keys, the mouse and the other things that only a
+-- user (or [@code make check], which plays one) can do: the program
+-- subscribes to events of two boxes, a text field, two canvases that the
+-- page draws larger than they are, the document and the window with
+-- different flags and writes a line for every event that it gets, until
+-- the Escape key is pressed in the first box.  After the key m it takes
+-- no events until the window is sent one with the name
+-- [@code domtest-look]: what happens meanwhile waits in the queue, and
+-- movements of the mouse become one.
+--
+-- The program ends with a line that says how many checks failed, and as a
+-- failed program when that is not none.  When none has, the page ends it:
+-- the last operation of the program is a function of the page that stops
+-- it ([@code razor.stop]).
+
+#INCLUDE "course.module"
+#INCLUDE "dom.module"
+
+--{{{  reporting
+--* Compare two texts.
+BOOL FUNCTION same.text (VAL []BYTE a, b)
+  BOOL same:
+  VALOF
+    IF
+      (SIZE a) <> (SIZE b)
+        same := FALSE
+      IF i = 0 FOR SIZE a
+        a[i] <> b[i]
+          same := FALSE
+      TRUE
+        same := TRUE
+    RESULT same
+:
+
+--* Say whether something is as it should be, and count.
+PROC check (VAL BOOL ok, VAL []BYTE what, INT checks, failures, CHAN BYTE out!)
+  SEQ
+    checks := checks + 1
+    IF
+      ok
+        out.string ("ok    ", 0, out!)
+      TRUE
+        SEQ
+          failures := failures + 1
+          out.string ("FAILED ", 0, out!)
+    out.string (what, 0, out!)
+    out.string ("*n", 0, out!)
+:
+
+--* Check a text.
+PROC check.text (VAL []BYTE got, expected, what, INT checks, failures, CHAN BYTE out!)
+  SEQ
+    check (same.text (got, expected), what, checks, failures, out!)
+    IF
+      same.text (got, expected)
+        SKIP
+      TRUE
+        SEQ
+          out.string ("       it is *"", 0, out!)
+          out.string (got, 0, out!)
+          out.string ("*"*n", 0, out!)
+:
+
+--* Check a number.
+PROC check.int (VAL INT got, expected, VAL []BYTE what, INT checks, failures, CHAN BYTE out!)
+  SEQ
+    check (got = expected, what, checks, failures, out!)
+    IF
+      got = expected
+        SKIP
+      TRUE
+        SEQ
+          out.string ("       it is ", 0, out!)
+          out.int (got, 0, out!)
+          out.string ("*n", 0, out!)
+:
+
+--* Check how many operations have failed so far.
+PROC check.errors (VAL INT expected, VAL []BYTE what, INT checks, failures, CHAN BYTE out!)
+  INT count:
+  SEQ
+    dom.error.count (count)
+    check.int (count, expected, what, checks, failures, out!)
+:
+--}}}
+
+--{{{  PROC test.handles
+PROC test.handles (INT errors, checks, failures, CHAN BYTE out!)
+  DOM.NODE body, stale, fresh:
+  MOBILE []BYTE text:
+  BOOL b:
+  SEQ
+    check.errors (0, "dom.error.count: nothing has failed yet", checks, failures, out!)
+    dom.error.text (text)
+    check ((SIZE text) = 0, "dom.error.text: and there is no description", checks, failures, out!)
+
+    dom.valid (DOM.NULL, b)
+    check (NOT b, "dom.valid: DOM.NULL is not valid", checks, failures, out!)
+    dom.valid (DOM.WINDOW, b)
+    check (b, "dom.valid: DOM.WINDOW is", checks, failures, out!)
+    dom.valid (DOM.STAGE, b)
+    check (b, "dom.valid: DOM.STAGE is", checks, failures, out!)
+
+    dom.find ("body", body)
+    dom.valid (body, b)
+    check (b AND (body <> DOM.BODY), "dom.find: a new handle for the body element", checks, failures, out!)
+    dom.same (body, DOM.BODY, b)
+    check (b, "dom.same: it is the same element as DOM.BODY", checks, failures, out!)
+    dom.same (body, DOM.STAGE, b)
+    check (NOT b, "dom.same: and not the same as DOM.STAGE", checks, failures, out!)
+    dom.same (DOM.NULL, DOM.NULL, b)
+    check (NOT b, "dom.same: DOM.NULL is not the same as anything", checks, failures, out!)
+
+    stale := body
+    dom.release (body)
+    dom.valid (stale, b)
+    check (NOT b, "dom.release: the handle is not valid afterwards", checks, failures, out!)
+    dom.release (stale)
+    dom.release (DOM.NULL)
+    dom.release (DOM.STAGE)
+    dom.valid (DOM.STAGE, b)
+    check (b, "dom.release: a well-known handle cannot be released", checks, failures, out!)
+    check.errors (0, "dom.release: releasing twice is not a failure", checks, failures, out!)
+
+    dom.set.attribute (stale, "data-domtest", "no")
+    errors := errors + 1
+    check.errors (errors, "an operation on a released handle is counted", checks, failures, out!)
+    dom.error.text (text)
+    check.text (text, "dom.set.attribute: handle 5 is not valid (released?)", "dom.error.text: what failed, and why", checks, failures, out!)
+    dom.get.attribute (DOM.BODY, "data-domtest", text)
+    check ((SIZE text) = 0, "and it has done nothing", checks, failures, out!)
+    dom.get.text (DOM.NULL, text)
+    errors := errors + 1
+    check.errors (errors, "an operation on DOM.NULL is counted", checks, failures, out!)
+    check ((SIZE text) = 0, "and gives no text", checks, failures, out!)
+
+    dom.find ("body", fresh)
+    dom.valid (stale, b)
+    check ((fresh <> stale) AND (NOT b), "a handle that has been released does not come back", checks, failures, out!)
+    dom.release (fresh)
+:
+--}}}
+--{{{  PROC test.document
+PROC test.document (INT errors, checks, failures, CHAN BYTE out!)
+  DOM.NODE box, first, second, third, found:
+  MOBILE []BYTE text:
+  BOOL b:
+  SEQ
+    --{{{  finding
+    dom.find ("#no-such-thing", found)
+    check (found = DOM.NULL, "dom.find: DOM.NULL for what is not there", checks, failures, out!)
+    check.errors (errors, "which is not a failure", checks, failures, out!)
+    dom.find ("][", found)
+    errors := errors + 1
+    check (found = DOM.NULL, "dom.find: DOM.NULL for a selector that the browser cannot read", checks, failures, out!)
+    check.errors (errors, "which is one", checks, failures, out!)
+    --}}}
+    --{{{  making, placing, moving, removing
+    dom.create ("div", box)
+    dom.get.bool (box, "isConnected", b)
+    check (NOT b, "dom.create: an element that is not in the document", checks, failures, out!)
+    dom.append (DOM.STAGE, box)
+    dom.get.bool (box, "isConnected", b)
+    check (b, "dom.append: now it is", checks, failures, out!)
+    dom.find ("#razor .razor-stage > div", found)
+    dom.same (found, box, b)
+    check (b, "in the stage of the page", checks, failures, out!)
+    dom.release (found)
+
+    dom.add (box, "p", "first", first)
+    dom.add (box, "p", "third", third)
+    dom.create ("p", second)
+    dom.set.text (second, "second")
+    dom.insert.before (box, second, third)
+    dom.get.text (box, text)
+    check.text (text, "firstsecondthird", "dom.add, dom.insert.before, dom.set.text, dom.get.text", checks, failures, out!)
+    dom.insert.before (box, first, DOM.NULL)
+    dom.get.text (box, text)
+    check.text (text, "secondthirdfirst", "dom.insert.before: DOM.NULL moves a node to the end", checks, failures, out!)
+    dom.find.in (box, "p", found)
+    dom.same (found, second, b)
+    check (b, "dom.find.in: the first element that matches inside another", checks, failures, out!)
+    dom.release (found)
+    dom.find.in (first, "p", found)
+    check (found = DOM.NULL, "dom.find.in: looks inside only", checks, failures, out!)
+
+    dom.remove (third)
+    dom.get.text (box, text)
+    check.text (text, "secondfirst", "dom.remove: the node is out of the document", checks, failures, out!)
+    dom.valid (third, b)
+    check (b, "dom.remove: its handle stays valid", checks, failures, out!)
+    dom.append (box, third)
+    dom.get.text (box, text)
+    check.text (text, "secondfirstthird", "dom.append: and it can be put back", checks, failures, out!)
+    --}}}
+    --{{{  attributes
+    dom.set.attribute (box, "id", "domtest-box")
+    dom.set.attribute (box, "data-colour", "pale green")
+    dom.find ("#domtest-box[data-colour=*"pale green*"]", found)
+    dom.same (found, box, b)
+    check (b, "dom.set.attribute: the browser finds the element by its attributes", checks, failures, out!)
+    dom.release (found)
+    dom.get.attribute (box, "data-colour", text)
+    check.text (text, "pale green", "dom.get.attribute", checks, failures, out!)
+    dom.get.attribute (box, "data-none", text)
+    check ((SIZE text) = 0, "dom.get.attribute: no text for an attribute that is not there", checks, failures, out!)
+    dom.remove.attribute (box, "data-colour")
+    dom.get.attribute (box, "data-colour", text)
+    check ((SIZE text) = 0, "dom.remove.attribute", checks, failures, out!)
+    --}}}
+    --{{{  styles
+    dom.set.style (box, "background-color", "#ffcc00")
+    dom.get.style (box, "background-color", text)
+    check.text (text, "rgb(255, 204, 0)", "dom.set.style, dom.get.style: the colour as the browser has worked it out", checks, failures, out!)
+    dom.set.style (box, "background-color", "")
+    dom.get.style (box, "background-color", text)
+    check.text (text, "rgba(0, 0, 0, 0)", "dom.set.style: the empty value removes the property", checks, failures, out!)
+    dom.get.style (box, "display", text)
+    check.text (text, "block", "dom.get.style: a property that was never set on the element", checks, failures, out!)
+    --}}}
+    --{{{  text that is not ASCII
+    VAL []BYTE naive IS "na*#C3*#AFve *#E2*#82*#AC *#F0*#9F*#98*#80":
+    INT units:
+    SEQ
+      dom.set.text (first, naive)
+      dom.get.int (first, "textContent.length", units)
+      check.int (units, 10, "dom.set.text: UTF-8 in, and the browser has the characters", checks, failures, out!)
+      dom.get.text (first, text)
+      check.text (text, naive, "dom.get.text: the same bytes out", checks, failures, out!)
+      dom.set.text (first, "")
+      dom.get.text (first, text)
+      check ((SIZE text) = 0, "an empty text", checks, failures, out!)
+    --}}}
+    dom.remove (box)
+    dom.release (first)
+    dom.release (second)
+    dom.release (third)
+    dom.release (box)
+    check.errors (errors, "nothing else has failed", checks, failures, out!)
+:
+--}}}
+--{{{  PROC test.properties
+PROC test.properties (INT errors, checks, failures, CHAN BYTE out!)
+  DOM.NODE box, field, tick, value, other:
+  MOBILE []BYTE text:
+  REAL64 r:
+  INT n:
+  BOOL b:
+  SEQ
+    dom.add (DOM.STAGE, "div", "", box)
+    dom.add (box, "input", "", field)
+    dom.add (box, "input", "", tick)
+    dom.set.attribute (tick, "type", "checkbox")
+    --{{{  texts
+    dom.set.string (field, "value", "hello")
+    dom.get.string (field, "value", text)
+    check.text (text, "hello", "dom.set.string, dom.get.string", checks, failures, out!)
+    dom.set.string (box, "style.width", "120px")
+    dom.get.string (box, "style.width", text)
+    check.text (text, "120px", "a property of a property (*"style.width*")", checks, failures, out!)
+    dom.get.string (box, "noSuchProperty", text)
+    check ((SIZE text) = 0, "dom.get.string: no text for a property that is not there", checks, failures, out!)
+    dom.get.string (field, "value.length", text)
+    check.text (text, "5", "dom.get.string: a number as text", checks, failures, out!)
+    --}}}
+    --{{{  integers
+    dom.get.int (box, "offsetWidth", n)
+    check.int (n, 120, "dom.get.int: what the browser made of the width", checks, failures, out!)
+    dom.set.int (field, "maxLength", 12)
+    dom.get.int (field, "maxLength", n)
+    check.int (n, 12, "dom.set.int, dom.get.int", checks, failures, out!)
+    dom.get.attribute (field, "maxlength", text)
+    check.text (text, "12", "which the element has as an attribute", checks, failures, out!)
+    dom.get.int (field, "value", n)
+    check.int (n, 0, "dom.get.int: zero for what is not a number", checks, failures, out!)
+    dom.set.real (box, "domtest", 3.99)
+    dom.get.int (box, "domtest", n)
+    check.int (n, 3, "dom.get.int: rounds towards zero", checks, failures, out!)
+    dom.set.real (box, "domtest", -3.99)
+    dom.get.int (box, "domtest", n)
+    check.int (n, -3, "dom.get.int: also below zero", checks, failures, out!)
+    dom.set.real (box, "domtest", 1.0E+12)
+    dom.get.int (box, "domtest", n)
+    check.int (n, MOSTPOS INT, "dom.get.int: the largest INT for what is beyond it", checks, failures, out!)
+    dom.set.real (box, "domtest", -1.0E+12)
+    dom.get.int (box, "domtest", n)
+    check.int (n, MOSTNEG INT, "dom.get.int: and the smallest", checks, failures, out!)
+    --}}}
+    --{{{  reals
+    dom.set.real (box, "domtest", 0.1)
+    dom.get.real (box, "domtest", r)
+    check (r = 0.1, "dom.set.real, dom.get.real", checks, failures, out!)
+    dom.get.real (DOM.WINDOW, "Math.PI", r)
+    check ((r > 3.14159265358979) AND (r < 3.14159265358980), "dom.get.real: a number of the browser (*"Math.PI*")", checks, failures, out!)
+    dom.get.real (field, "value", r)
+    check (r = 0.0, "dom.get.real: zero for what is not a number", checks, failures, out!)
+    --}}}
+    --{{{  truth values
+    dom.get.bool (tick, "checked", b)
+    check (NOT b, "dom.get.bool: a box that is not ticked", checks, failures, out!)
+    dom.set.bool (tick, "checked", TRUE)
+    dom.get.bool (tick, "checked", b)
+    check (b, "dom.set.bool: now it is", checks, failures, out!)
+    dom.set.bool (tick, "checked", FALSE)
+    dom.get.bool (tick, "checked", b)
+    check (NOT b, "dom.set.bool: and not any more", checks, failures, out!)
+    dom.get.bool (field, "value", b)
+    check (b, "dom.get.bool: a text is true", checks, failures, out!)
+    dom.set.string (field, "value", "")
+    dom.get.bool (field, "value", b)
+    check (NOT b, "dom.get.bool: unless it is empty", checks, failures, out!)
+    --}}}
+    --{{{  handles
+    dom.get.node (field, "parentNode", value)
+    dom.same (value, box, b)
+    check (b, "dom.get.node: the parent of an element", checks, failures, out!)
+    dom.release (value)
+    dom.get.node (box, "firstElementChild", value)
+    dom.same (value, field, b)
+    check (b, "dom.get.node: its first child", checks, failures, out!)
+    dom.release (value)
+    dom.get.node (box, "noSuchProperty", value)
+    check (value = DOM.NULL, "dom.get.node: DOM.NULL for a property that is not there", checks, failures, out!)
+    check.errors (errors, "which is not a failure", checks, failures, out!)
+    dom.get.node (box, "noSuchProperty.further", value)
+    errors := errors + 1
+    check (value = DOM.NULL, "dom.get.node: nor is the property of one", checks, failures, out!)
+    check.errors (errors, "which is a failure", checks, failures, out!)
+    dom.error.text (text)
+    check.text (text, "dom.get.node: noSuchProperty.further: there is no noSuchProperty", "and is described", checks, failures, out!)
+
+    dom.set.node (box, "domtestOther", tick)
+    dom.get.node (box, "domtestOther", value)
+    dom.same (value, tick, b)
+    check (b, "dom.set.node, dom.get.node", checks, failures, out!)
+    dom.release (value)
+    dom.set.node (box, "domtestOther", DOM.NULL)
+    dom.get.node (box, "domtestOther", value)
+    check (value = DOM.NULL, "dom.set.node: DOM.NULL sets the property to nothing", checks, failures, out!)
+    --}}}
+    --{{{  values that are not elements
+    dom.new.string ("hello", value)
+    dom.get.string (value, "", text)
+    check.text (text, "hello", "dom.new.string: a text, read back with the empty name", checks, failures, out!)
+    dom.get.int (value, "length", n)
+    check.int (n, 5, "a text has a length", checks, failures, out!)
+    dom.new.string ("hello", other)
+    dom.same (value, other, b)
+    check (b, "dom.same: two texts that are equal", checks, failures, out!)
+    dom.release (other)
+    dom.release (value)
+    dom.new.number (42.5, value)
+    dom.get.real (value, "", r)
+    check (r = 42.5, "dom.new.number: a number, read back with the empty name", checks, failures, out!)
+    dom.get.int (value, "", n)
+    check.int (n, 42, "and as an integer", checks, failures, out!)
+    dom.get.string (value, "", text)
+    check.text (text, "42.5", "and as a text", checks, failures, out!)
+    dom.release (value)
+    --}}}
+    dom.remove (box)
+    dom.release (tick)
+    dom.release (field)
+    dom.release (box)
+    check.errors (errors, "nothing else has failed", checks, failures, out!)
+:
+--}}}
+--{{{  PROC test.methods
+PROC test.methods (INT errors, checks, failures, CHAN BYTE out!)
+  DOM.NODE box, field, span, result, text.value, a, b, c:
+  MOBILE []BYTE text:
+  REAL64 r:
+  INT n:
+  BOOL yes:
+  SEQ
+    dom.add (DOM.STAGE, "div", "", box)
+    dom.add (box, "input", "", field)
+    --{{{  dom.call
+    dom.new.string ("span", text.value)
+    dom.call (DOM.DOCUMENT, "createElement", [text.value], span)
+    dom.release (text.value)
+    dom.get.string (span, "tagName", text)
+    check.text (text, "SPAN", "dom.call: a method with a text, which returns an element", checks, failures, out!)
+    dom.call (box, "appendChild", [span], result)
+    dom.same (result, span, yes)
+    check (yes, "dom.call: a method with an element, which returns it", checks, failures, out!)
+    dom.release (result)
+    dom.get.node (span, "parentNode", result)
+    dom.same (result, box, yes)
+    check (yes, "and has done what it should", checks, failures, out!)
+    dom.release (result)
+
+    dom.new.number (3.0, a)
+    dom.new.number (17.5, b)
+    dom.new.number (-4.0, c)
+    dom.call (DOM.WINDOW, "Math.max", [a, b, c], result)
+    dom.get.real (result, "", r)
+    check (r = 17.5, "dom.call: a method of a property (*"Math.max*") with three numbers", checks, failures, out!)
+    dom.release (result)
+    dom.release (a)
+    dom.release (b)
+    dom.release (c)
+
+    dom.call (span, "remove", DOM.NO.ARGUMENTS, result)
+    check (result = DOM.NULL, "dom.call: no arguments, and DOM.NULL for a method that returns nothing", checks, failures, out!)
+    dom.get.node (span, "parentNode", result)
+    check (result = DOM.NULL, "and has done what it should", checks, failures, out!)
+    dom.call (box, "insertBefore", [span, DOM.NULL], result)
+    dom.release (result)
+    dom.get.node (box, "lastElementChild", result)
+    dom.same (result, span, yes)
+    check (yes, "dom.call: DOM.NULL as an argument is nothing (null)", checks, failures, out!)
+    dom.release (result)
+    check.errors (errors, "nothing has failed", checks, failures, out!)
+    --}}}
+    --{{{  a constructor
+    -- what "new Text (...)" is in the page's own language
+    DOM.NODE constructor, list, node:
+    SEQ
+      dom.new.string ("made with new", text.value)
+      dom.call (DOM.WINDOW, "Array.of", [text.value], list)
+      dom.get.node (DOM.WINDOW, "Text", constructor)
+      dom.call (DOM.WINDOW, "Reflect.construct", [constructor, list], node)
+      dom.get.string (node, "data", text)
+      check.text (text, "made with new", "dom.call: a constructor, through Reflect.construct", checks, failures, out!)
+      dom.get.int (node, "nodeType", n)
+      check.int (n, 3, "which has made a text node", checks, failures, out!)
+      dom.release (node)
+      dom.release (constructor)
+      dom.release (list)
+      dom.release (text.value)
+    --}}}
+    --{{{  blocks of bytes
+    -- made in the page with its own constructors and filled or read one
+    -- element at a time: new Uint8Array (2), Uint8Array.of (111, 107),
+    -- new TextDecoder ().decode (bytes), new TextEncoder ().encode (text)
+    DOM.NODE length, list, constructor, bytes, nothing, decoder, encoder:
+    SEQ
+      dom.call (DOM.WINDOW, "Array.of", DOM.NO.ARGUMENTS, nothing)
+      dom.get.node (DOM.WINDOW, "TextDecoder", constructor)
+      dom.call (DOM.WINDOW, "Reflect.construct", [constructor, nothing], decoder)
+      dom.release (constructor)
+      dom.get.node (DOM.WINDOW, "TextEncoder", constructor)
+      dom.call (DOM.WINDOW, "Reflect.construct", [constructor, nothing], encoder)
+      dom.release (constructor)
+
+      dom.new.number (2.0, length)
+      dom.call (DOM.WINDOW, "Array.of", [length], list)
+      dom.get.node (DOM.WINDOW, "Uint8Array", constructor)
+      dom.call (DOM.WINDOW, "Reflect.construct", [constructor, list], bytes)
+      dom.set.int (bytes, "0", 104)
+      dom.set.int (bytes, "1", 105)
+      dom.call (decoder, "decode", [bytes], result)
+      dom.get.string (result, "", text)
+      check.text (text, "hi", "a block of bytes: a typed array made in the page and filled one element at a time, for a method (TextDecoder.decode)", checks, failures, out!)
+      dom.release (result)
+      dom.release (bytes)
+      dom.release (constructor)
+      dom.release (list)
+      dom.release (length)
+
+      dom.new.number (111.0, a)
+      dom.new.number (107.0, b)
+      dom.call (DOM.WINDOW, "Uint8Array.of", [a, b], bytes)
+      dom.call (decoder, "decode", [bytes], result)
+      dom.get.string (result, "", text)
+      check.text (text, "ok", "Uint8Array.of: one made of numbers in one operation", checks, failures, out!)
+      dom.release (result)
+      dom.release (bytes)
+      dom.release (a)
+      dom.release (b)
+
+      dom.new.string ("caf*#C3*#A9", text.value)
+      dom.call (encoder, "encode", [text.value], bytes)
+      dom.get.int (bytes, "length", n)
+      check.int (n, 5, "the bytes that a method gives (TextEncoder.encode): as many as the text has in UTF-8", checks, failures, out!)
+      INT first, last:
+      SEQ
+        dom.get.int (bytes, "3", first)
+        dom.get.int (bytes, "4", last)
+        check ((first = #C3) AND (last = #A9), "read one element at a time", checks, failures, out!)
+      dom.release (bytes)
+      dom.release (text.value)
+      dom.release (encoder)
+      dom.release (decoder)
+      dom.release (nothing)
+      check.errors (errors, "nothing has failed", checks, failures, out!)
+    --}}}
+    --{{{  dom.invoke and its kin
+    dom.invoke (field, "focus")
+    dom.get.node (DOM.DOCUMENT, "activeElement", result)
+    dom.same (result, field, yes)
+    check (yes, "dom.invoke: a method without arguments (*"focus*")", checks, failures, out!)
+    dom.release (result)
+
+    dom.invoke.string (box, "classList.add", "marked")
+    dom.get.attribute (box, "class", text)
+    check.text (text, "marked", "dom.invoke.string: a method with one text (*"classList.add*")", checks, failures, out!)
+
+    dom.set.string (field, "value", "abcdef")
+    dom.invoke.numbers (field, "setSelectionRange", [1.0, 3.0])
+    dom.get.int (field, "selectionStart", n)
+    check.int (n, 1, "dom.invoke.numbers: a method with two numbers (*"setSelectionRange*")", checks, failures, out!)
+    dom.get.int (field, "selectionEnd", n)
+    check.int (n, 3, "both of them", checks, failures, out!)
+    check.errors (errors, "nothing has failed", checks, failures, out!)
+    --}}}
+    --{{{  what cannot be called
+    dom.invoke (box, "noSuchMethod")
+    errors := errors + 1
+    check.errors (errors, "dom.invoke: a method that does not exist is a failure", checks, failures, out!)
+    dom.error.text (text)
+    check.text (text, "dom.invoke: noSuchMethod is not a method", "and is described, under the name of the operation", checks, failures, out!)
+    dom.invoke (DOM.NULL, "focus")
+    errors := errors + 1
+    check.errors (errors, "dom.invoke: DOM.NULL is a failure", checks, failures, out!)
+    dom.error.text (text)
+    check.text (text, "dom.invoke: no node (DOM.NULL)", "under that name too", checks, failures, out!)
+    dom.new.string ("gone", text.value)
+    dom.release (text.value)
+    dom.call (DOM.DOCUMENT, "createElement", [text.value], result)
+    errors := errors + 1
+    check (result = DOM.NULL, "dom.call: DOM.NULL when an argument is a released handle", checks, failures, out!)
+    check.errors (errors, "which is a failure", checks, failures, out!)
+    dom.call (box, "appendChild", [box], result)
+    errors := errors + 1
+    check (result = DOM.NULL, "dom.call: DOM.NULL when the browser refuses", checks, failures, out!)
+    check.errors (errors, "which is a failure", checks, failures, out!)
+    --}}}
+    dom.remove (box)
+    dom.release (span)
+    dom.release (field)
+    dom.release (box)
+:
+--}}}
+--{{{  PROC test.thrown
+--* Whatever a function of the page throws is a failure of the operation:
+-- an error of another window, and a value that is no error at all.
+PROC test.thrown (INT errors, checks, failures, CHAN BYTE out!)
+  DOM.NODE frame, document, body, found, script:
+  MOBILE []BYTE text:
+  BOOL b:
+  SEQ
+    --{{{  an iframe, a window of its own
+    dom.add (DOM.STAGE, "iframe", "", frame)
+    dom.get.node (frame, "contentDocument", document)
+    dom.get.node (document, "body", body)
+    dom.valid (body, b)
+    check (b, "an iframe: the body of its document", checks, failures, out!)
+    dom.find.in (document, "][", found)
+    errors := errors + 1
+    check (found = DOM.NULL, "dom.find.in: DOM.NULL for a selector that the document of the iframe cannot read", checks, failures, out!)
+    check.errors (errors, "which is a failure, as in the document of the page", checks, failures, out!)
+    dom.append (body, body)
+    errors := errors + 1
+    check.errors (errors, "dom.append: a node of the iframe that cannot go where it is put is one too", checks, failures, out!)
+    dom.remove (frame)
+    dom.release (body)
+    dom.release (document)
+    dom.release (frame)
+    --}}}
+    --{{{  a function of the page that throws what is not an error
+    -- (a script of the page's own, which the program puts there itself)
+    dom.add (DOM.STAGE, "script", "window.domtestPage = { positive (v) { if (v < 0) { throw *'negative*'; } return v; }, odd () { throw Object.create (null); } };", script)
+    dom.invoke.numbers (DOM.WINDOW, "domtestPage.positive", [1.0])
+    check.errors (errors, "a function of the page that returns", checks, failures, out!)
+    dom.invoke.numbers (DOM.WINDOW, "domtestPage.positive", [-1.0])
+    errors := errors + 1
+    check.errors (errors, "one that throws a text: a failure of the operation, and the program goes on", checks, failures, out!)
+    dom.error.text (text)
+    check.text (text, "dom.invoke.numbers: negative", "described by what was thrown", checks, failures, out!)
+    dom.invoke (DOM.WINDOW, "domtestPage.odd")
+    errors := errors + 1
+    check.errors (errors, "one that throws a value that cannot be made into a text", checks, failures, out!)
+    dom.error.text (text)
+    check.text (text, "dom.invoke: a value without a text was thrown", "and is described as that", checks, failures, out!)
+    dom.remove (script)
+    dom.release (script)
+    --}}}
+:
+--}}}
+--{{{  PROC test.queues
+PROC test.queues (INT errors, checks, failures, CHAN BYTE out!)
+  DOM.NODE box, button, again:
+  DOM.QUEUE queue:
+  DOM.EVENT event:
+  BOOL got:
+  SEQ
+    dom.add (DOM.STAGE, "div", "", box)
+    dom.add (box, "button", "press", button)
+    dom.open.queue (queue)
+    check (queue <> DOM.NO.QUEUE, "dom.open.queue", checks, failures, out!)
+    dom.listen (queue, button, DOM.ET.CLICK, 0)
+    dom.poll.event (queue, got, event)
+    check (NOT got, "dom.poll.event: nothing has happened yet", checks, failures, out!)
+    --{{{  an event that the program causes itself
+    dom.invoke (button, "click")
+    dom.poll.event (queue, got, event)
+    check (got, "dom.listen, dom.poll.event: a click is in the queue", checks, failures, out!)
+    check ((event[type] = DOM.ET.CLICK) AND (event[target] = button), "of that type, and with the handle that was subscribed with", checks, failures, out!)
+    dom.poll.event (queue, got, event)
+    check (NOT got, "one click, one event", checks, failures, out!)
+    dom.invoke (button, "click")
+    dom.wait.event (queue, event)
+    check (event[type] = DOM.ET.CLICK, "dom.wait.event: an event that is there already", checks, failures, out!)
+    --}}}
+    --{{{  an event by its name
+    DOM.NODE name, list, constructor, ping, result:
+    BOOL b:
+    SEQ
+      dom.listen.named (queue, box, "domtest-ping", 0, 77)
+      dom.new.string ("domtest-ping", name)
+      dom.call (DOM.WINDOW, "Array.of", [name], list)
+      dom.get.node (DOM.WINDOW, "Event", constructor)
+      dom.call (DOM.WINDOW, "Reflect.construct", [constructor, list], ping)
+      dom.call (box, "dispatchEvent", [ping], result)
+      dom.get.bool (result, "", b)
+      check (b, "an event of the program*'s own making has been sent", checks, failures, out!)
+      dom.poll.event (queue, got, event)
+      check (got, "dom.listen.named: it is in the queue", checks, failures, out!)
+      check ((event[type] = DOM.ET.NAMED) AND ((event[id] = 77) AND (event[target] = box)), "as DOM.ET.NAMED, with the number given and the handle", checks, failures, out!)
+      dom.release (result)
+      dom.release (ping)
+      dom.release (constructor)
+      dom.release (list)
+      dom.release (name)
+    --}}}
+    --{{{  ending subscriptions
+    dom.find.in (box, "button", again)
+    dom.listen (queue, again, DOM.ET.CLICK, 0)
+    dom.invoke (button, "click")
+    dom.poll.event (queue, got, event)
+    check (got AND (event[target] = button), "two subscriptions with two handles of one element: the first reports", checks, failures, out!)
+    dom.poll.event (queue, got, event)
+    check (got AND (event[target] = again), "and the second", checks, failures, out!)
+    dom.unlisten (queue, button)
+    dom.invoke (button, "click")
+    dom.poll.event (queue, got, event)
+    check (got AND (event[target] = again), "dom.unlisten: only the other subscription reports", checks, failures, out!)
+    dom.poll.event (queue, got, event)
+    check (NOT got, "and nothing else", checks, failures, out!)
+    dom.release (again)
+    dom.invoke (button, "click")
+    dom.poll.event (queue, got, event)
+    check (NOT got, "dom.release: ends what was subscribed with the handle", checks, failures, out!)
+    check.errors (errors, "nothing has failed", checks, failures, out!)
+    --}}}
+    --{{{  a queue that is not emptied
+    INT clicks, lost:
+    SEQ
+      dom.listen (queue, button, DOM.ET.CLICK, 0)
+      SEQ i = 0 FOR 300
+        dom.invoke (button, "click")
+      clicks, lost := 0, 0
+      got := TRUE
+      WHILE got
+        SEQ
+          dom.poll.event (queue, got, event)
+          IF
+            got AND (event[type] = DOM.ET.CLICK)
+              clicks := clicks + 1
+            got AND (event[type] = DOM.ET.OVERFLOW)
+              lost := lost + event[id]
+            TRUE
+              SKIP
+      check.int (clicks, 256, "300 events that nobody took: the queue has kept 256", checks, failures, out!)
+      check.int (lost, 44, "and DOM.ET.OVERFLOW says how many were dropped", checks, failures, out!)
+      dom.invoke (button, "click")
+      dom.poll.event (queue, got, event)
+      check (got AND (event[type] = DOM.ET.CLICK), "after which the queue works as before", checks, failures, out!)
+    --}}}
+    --{{{  closing
+    dom.invoke (button, "click")
+    dom.invoke (button, "click")
+    dom.close.queue (queue)
+    dom.invoke (button, "click")
+    dom.wait.event (queue, event)
+    check (event[type] = DOM.ET.CLICK, "dom.close.queue: what the queue held can still be taken", checks, failures, out!)
+    dom.wait.event (queue, event)
+    check (event[type] = DOM.ET.CLICK, "all of it", checks, failures, out!)
+    dom.wait.event (queue, event)
+    check (event[type] = DOM.ET.SHUTDOWN, "then comes DOM.ET.SHUTDOWN, and nothing of what happened later", checks, failures, out!)
+    dom.wait.event (queue, event)
+    check (event[type] = DOM.ET.SHUTDOWN, "again and again", checks, failures, out!)
+    dom.poll.event (queue, got, event)
+    check (got AND (event[type] = DOM.ET.SHUTDOWN), "also for dom.poll.event", checks, failures, out!)
+    check.errors (errors, "nothing has failed", checks, failures, out!)
+    dom.listen (queue, button, DOM.ET.CLICK, 0)
+    errors := errors + 1
+    check.errors (errors, "dom.listen: a queue that has been closed is a failure", checks, failures, out!)
+    dom.close.queue (queue)
+    errors := errors + 1
+    check.errors (errors, "as is closing it twice", checks, failures, out!)
+    --}}}
+    dom.remove (box)
+    dom.release (button)
+    dom.release (box)
+:
+--}}}
+--{{{  PROC test.processes
+--* dom.pump and dom.events: events on channels, and how the processes end.
+PROC test.processes (INT errors, checks, failures, CHAN BYTE out!)
+  DOM.NODE button:
+  DOM.QUEUE queue:
+  SEQ
+    dom.add (DOM.STAGE, "button", "press", button)
+    --{{{  dom.pump
+    dom.open.queue (queue)
+    dom.listen (queue, button, DOM.ET.CLICK, 0)
+    CHAN DOM.EVENT events:
+    PAR
+      dom.pump (queue, events!)
+      DOM.EVENT event:
+      SEQ
+        dom.invoke (button, "click")
+        dom.invoke (button, "click")
+        events ? event
+        check ((event[type] = DOM.ET.CLICK) AND (event[target] = button), "dom.pump: an event on the channel", checks, failures, out!)
+        events ? event
+        check (event[type] = DOM.ET.CLICK, "and the next", checks, failures, out!)
+        dom.close.queue (queue)
+        events ? event
+        check (event[type] = DOM.ET.SHUTDOWN, "dom.pump: DOM.ET.SHUTDOWN when the queue has been closed", checks, failures, out!)
+    check (TRUE, "dom.pump: and the process has ended", checks, failures, out!)
+    --}}}
+    --{{{  dom.events
+    CHAN DOM.EVENT events:
+    CHAN BOOL kill:
+    PAR
+      dom.events (button, DOM.ET.CLICK, 0, events!, kill?)
+      DOM.EVENT event:
+      TIMER tim:
+      INT t:
+      SEQ
+        -- the other process subscribes: let it get there
+        tim ? t
+        tim ? AFTER t PLUS 20000
+        dom.invoke (button, "click")
+        events ? event
+        check ((event[type] = DOM.ET.CLICK) AND (event[target] = button), "dom.events: an event on the channel", checks, failures, out!)
+        dom.invoke (button, "click")
+        kill ! TRUE
+        events ? event
+        check (event[type] = DOM.ET.CLICK, "dom.events: killed, it still sends what had happened", checks, failures, out!)
+        events ? event
+        check (event[type] = DOM.ET.SHUTDOWN, "and then DOM.ET.SHUTDOWN", checks, failures, out!)
+    check (TRUE, "dom.events: and the process has ended", checks, failures, out!)
+    --}}}
+    dom.remove (button)
+    dom.release (button)
+    check.errors (errors, "nothing has failed", checks, failures, out!)
+:
+--}}}
+--{{{  PROC test.functions
+--* Functions of the page where a method wants a function: a promise and
+-- an observer, used as the documentation of the library shows.
+PROC test.functions (INT errors, checks, failures, CHAN BYTE out!)
+  --{{{  PROC signal
+  --* A function of the page that sends an event to the window each time it
+  -- is called: [@code window.dispatchEvent.bind (window, new Event (name))].
+  PROC signal (VAL []BYTE name, RESULT DOM.NODE function)
+    DOM.NODE text, list, constructor, event:
+    SEQ
+      dom.new.string (name, text)
+      dom.call (DOM.WINDOW, "Array.of", [text], list)
+      dom.get.node (DOM.WINDOW, "Event", constructor)
+      dom.call (DOM.WINDOW, "Reflect.construct", [constructor, list], event)
+      dom.call (DOM.WINDOW, "dispatchEvent.bind", [DOM.WINDOW, event], function)
+      dom.release (event)
+      dom.release (constructor)
+      dom.release (list)
+      dom.release (text)
+  :
+  --}}}
+  --{{{  PROC keeper
+  --* An empty array, and a function of the page that keeps what it is
+  -- called with in it: [@code array.push.bind (array)].
+  PROC keeper (RESULT DOM.NODE array, function)
+    SEQ
+      dom.call (DOM.WINDOW, "Array.of", DOM.NO.ARGUMENTS, array)
+      dom.call (array, "push.bind", [array], function)
+  :
+  --}}}
+  --{{{  PROC watch
+  --* A MutationObserver that calls a function of the page when an attribute
+  -- of a node changes:
+  -- [@code new MutationObserver (function).observe (node, { attributes: true })].
+  PROC watch (VAL DOM.NODE node, function, RESULT DOM.NODE observer)
+    DOM.NODE list, constructor, options, result:
+    SEQ
+      dom.call (DOM.WINDOW, "Array.of", [function], list)
+      dom.get.node (DOM.WINDOW, "MutationObserver", constructor)
+      dom.call (DOM.WINDOW, "Reflect.construct", [constructor, list], observer)
+      dom.call (DOM.WINDOW, "Object", DOM.NO.ARGUMENTS, options)
+      dom.set.bool (options, "attributes", TRUE)
+      dom.call (observer, "observe", [node, options], result)
+      dom.release (options)
+      dom.release (constructor)
+      dom.release (list)
+  :
+  --}}}
+  DOM.QUEUE queue:
+  DOM.EVENT event:
+  DOM.NODE settled, values, keep, refusals, refuse, promise, after, last:
+  MOBILE []BYTE text:
+  INT n:
+  SEQ
+    dom.open.queue (queue)
+    signal ("domtest-settled", settled)
+    dom.listen.named (queue, DOM.WINDOW, "domtest-settled", 0, 1)
+    --{{{  a promise that is fulfilled
+    -- new Blob (["hello"]).text (): a method of the browser that answers with a promise
+    DOM.NODE hello, parts, list, constructor, blob:
+    SEQ
+      dom.new.string ("hello", hello)
+      dom.call (DOM.WINDOW, "Array.of", [hello], parts)
+      dom.call (DOM.WINDOW, "Array.of", [parts], list)
+      dom.get.node (DOM.WINDOW, "Blob", constructor)
+      dom.call (DOM.WINDOW, "Reflect.construct", [constructor, list], blob)
+      dom.call (blob, "text", DOM.NO.ARGUMENTS, promise)
+      keeper (values, keep)
+      keeper (refusals, refuse)
+      dom.call (promise, "then", [keep, refuse], after)
+      dom.call (after, "then", [settled], last)
+      dom.wait.event (queue, event)
+      check ((event[type] = DOM.ET.NAMED) AND (event[id] = 1), "a promise (Blob.text): an event when it has settled", checks, failures, out!)
+      dom.get.int (values, "length", n)
+      check.int (n, 1, "fulfilled: the function that keeps its value has been called", checks, failures, out!)
+      dom.get.string (values, "0", text)
+      check.text (text, "hello", "with the value", checks, failures, out!)
+      dom.get.int (refusals, "length", n)
+      check.int (n, 0, "and the other one has not", checks, failures, out!)
+      dom.release (last)
+      dom.release (after)
+      dom.release (refuse)
+      dom.release (refusals)
+      dom.release (keep)
+      dom.release (values)
+      dom.release (promise)
+      dom.release (blob)
+      dom.release (constructor)
+      dom.release (list)
+      dom.release (parts)
+      dom.release (hello)
+    --}}}
+    --{{{  a promise that is rejected
+    -- Promise.withResolvers (): a promise, and the function that rejects it
+    DOM.NODE resolvers, reason, result:
+    SEQ
+      dom.call (DOM.WINDOW, "Promise.withResolvers", DOM.NO.ARGUMENTS, resolvers)
+      dom.get.node (resolvers, "promise", promise)
+      keeper (values, keep)
+      keeper (refusals, refuse)
+      dom.call (promise, "then", [keep, refuse], after)
+      dom.call (after, "then", [settled], last)
+      dom.new.string ("refused", reason)
+      dom.call (resolvers, "reject", [reason], result)
+      dom.wait.event (queue, event)
+      check ((event[type] = DOM.ET.NAMED) AND (event[id] = 1), "a promise that is rejected: the event as well", checks, failures, out!)
+      dom.get.int (refusals, "length", n)
+      check.int (n, 1, "the other function has been called", checks, failures, out!)
+      dom.get.string (refusals, "0", text)
+      check.text (text, "refused", "with the reason", checks, failures, out!)
+      dom.get.int (values, "length", n)
+      check.int (n, 0, "and the first one has not", checks, failures, out!)
+      dom.release (last)
+      dom.release (after)
+      dom.release (refuse)
+      dom.release (refusals)
+      dom.release (keep)
+      dom.release (values)
+      dom.release (promise)
+      dom.release (reason)
+      dom.release (resolvers)
+    --}}}
+    --{{{  an observer
+    -- Two observers of a node: one sends an event, the other keeps what
+    -- the browser reports to it.  The browser tells all the observers of
+    -- a change in one go, and the program runs only after that, so the
+    -- order does not matter: the one that keeps begins to observe last.
+    DOM.NODE box, records, keep, keeping, changed, signalling, taken:
+    SEQ
+      dom.add (DOM.STAGE, "div", "", box)
+      signal ("domtest-changed", changed)
+      watch (box, changed, signalling)
+      keeper (records, keep)
+      watch (box, keep, keeping)
+      dom.listen.named (queue, DOM.WINDOW, "domtest-changed", 0, 2)
+      dom.set.attribute (box, "data-domtest", "changed")
+      dom.wait.event (queue, event)
+      check ((event[type] = DOM.ET.NAMED) AND (event[id] = 2), "an observer (MutationObserver): an event when the node has changed", checks, failures, out!)
+      dom.get.int (records, "length", n)
+      check.int (n, 2, "the one that keeps has been told too, though it began to observe last: the list of records, and itself", checks, failures, out!)
+      dom.get.int (records, "0.length", n)
+      check.int (n, 1, "one change", checks, failures, out!)
+      dom.get.string (records, "0.0.attributeName", text)
+      check.text (text, "data-domtest", "its record", checks, failures, out!)
+      dom.call (signalling, "takeRecords", DOM.NO.ARGUMENTS, taken)
+      dom.get.int (taken, "length", n)
+      check.int (n, 0, "takeRecords: nothing, what was reported has gone to the function", checks, failures, out!)
+      dom.invoke (signalling, "disconnect")
+      dom.invoke (keeping, "disconnect")
+      dom.remove (box)
+      dom.release (taken)
+      dom.release (signalling)
+      dom.release (changed)
+      dom.release (keeping)
+      dom.release (keep)
+      dom.release (records)
+      dom.release (box)
+    --}}}
+    dom.close.queue (queue)
+    dom.release (settled)
+    check.errors (errors, "nothing has failed", checks, failures, out!)
+:
+--}}}
+--{{{  PROC test.decoder
+--* dom.mouse.decoder: the messages it makes of events.
+PROC test.decoder (INT checks, failures, CHAN BYTE out!)
+  --{{{  PROC send
+  PROC send (VAL INT type, id, mod, x, y, dx, dy, buttons, CHAN DOM.EVENT to!)
+    DOM.EVENT event:
+    SEQ
+      event[type] := type
+      event[target] := DOM.NULL
+      event[id] := id
+      event[mod] := mod
+      event[x] := x
+      event[y] := y
+      event[dx] := dx
+      event[dy] := dy
+      event[buttons] := buttons
+      event[time] := 0
+      to ! event
+  :
+  --}}}
+  --{{{  PROC next
+  --* The next message as numbers: what it is, and what it carries.
+  PROC next (CHAN DOM.MOUSE from?, RESULT [5]INT message)
+    INT a, b, c, d:
+    SEQ
+      a, b, c, d := 0, 0, 0, 0
+      from ? CASE
+        mouse.move; a; b; c
+          message := [1, a, b, c, d]
+        mouse.down; a; b; c; d
+          message := [2, a, b, c, d]
+        mouse.up; a; b; c; d
+          message := [3, a, b, c, d]
+        mouse.wheel; a; b; c; d
+          message := [4, a, b, c, d]
+        mouse.enter
+          message := [5, a, b, c, d]
+        mouse.leave
+          message := [6, a, b, c, d]
+        mouse.shutdown
+          message := [7, a, b, c, d]
+  :
+  --}}}
+  --{{{  FUNCTION matches
+  BOOL FUNCTION matches (VAL [5]INT message, VAL INT kind, a, b, c, d)
+    BOOL same:
+    VALOF
+      same := (message[0] = kind) AND (((message[1] = a) AND (message[2] = b)) AND ((message[3] = c) AND (message[4] = d)))
+      RESULT same
+  :
+  --}}}
+  CHAN DOM.EVENT events:
+  CHAN DOM.MOUSE mouse:
+  PAR
+    dom.mouse.decoder (events?, mouse!)
+    SEQ
+      send (DOM.ET.ENTER, 0, 0, 1, 2, 0, 0, 0, events!)
+      send (DOM.ET.MOUSEMOTION, 0, 0, 10, 20, 3, 4, DOM.BUTTONS.LEFT, events!)
+      send (DOM.ET.KEYDOWN, 97, 0, 0, 0, 0, 0, 0, events!)
+      send (DOM.ET.MOUSEBUTTONDOWN, 2, DOM.MOD.SHIFT, 11, 21, 0, 0, DOM.BUTTONS.RIGHT, events!)
+      send (DOM.ET.MOUSEBUTTONUP, 2, DOM.MOD.SHIFT, 12, 22, 0, 0, 0, events!)
+      send (DOM.ET.CLICK, 0, 0, 12, 22, 0, 0, 0, events!)
+      send (DOM.ET.WHEEL, 0, 0, 13, 23, -5, 120, 0, events!)
+      send (DOM.ET.LEAVE, 0, 0, -1, 2, 0, 0, 0, events!)
+      send (DOM.ET.SHUTDOWN, 0, 0, 0, 0, 0, 0, 0, events!)
+    [5]INT message:
+    SEQ
+      next (mouse?, message)
+      check (matches (message, 5, 0, 0, 0, 0), "dom.mouse.decoder: mouse.enter", checks, failures, out!)
+      next (mouse?, message)
+      check (matches (message, 1, 10, 20, DOM.BUTTONS.LEFT, 0), "mouse.move with place and buttons", checks, failures, out!)
+      next (mouse?, message)
+      check (matches (message, 2, 2, 11, 21, DOM.MOD.SHIFT), "a key is dropped; mouse.down with button, place and modifiers", checks, failures, out!)
+      next (mouse?, message)
+      check (matches (message, 3, 2, 12, 22, DOM.MOD.SHIFT), "mouse.up", checks, failures, out!)
+      next (mouse?, message)
+      check (matches (message, 4, -5, 120, 13, 23), "a click is dropped; mouse.wheel with amounts and place", checks, failures, out!)
+      next (mouse?, message)
+      check (matches (message, 6, 0, 0, 0, 0), "mouse.leave", checks, failures, out!)
+      next (mouse?, message)
+      check (matches (message, 7, 0, 0, 0, 0), "mouse.shutdown, and the process ends", checks, failures, out!)
+:
+--}}}
+--{{{  PROC test.frames
+--* dom.next.frame: frames come one after the other, on the clock of the page.
+-- Nothing is said about how long they take: a browser that is busy draws
+-- when it can.
+PROC test.frames (INT checks, failures, CHAN BYTE out!)
+  DOM.NODE value:
+  REAL64 now:
+  INT t0, t1, t2:
+  SEQ
+    dom.next.frame (t0)
+    dom.next.frame (t1)
+    dom.next.frame (t2)
+    dom.call (DOM.WINDOW, "performance.now", DOM.NO.ARGUMENTS, value)
+    dom.get.real (value, "", now)
+    dom.release (value)
+    check (((t0 > 0) AND (t1 > t0)) AND (t2 > t1), "dom.next.frame: three frames, each later than the one before", checks, failures, out!)
+    check ((REAL64 ROUND t2) <= (now + 1.0), "by the clock of the page (performance.now), which the program looks at after the last of them", checks, failures, out!)
+:
+--}}}
+
+--{{{  PROC test.input
+--* The part for the user: a line for every event.
+PROC test.input (INT errors, checks, failures, CHAN BYTE out!)
+  --{{{  PROC out.type
+  PROC out.type (VAL INT type, CHAN BYTE out!)
+    CASE type
+      DOM.ET.SHUTDOWN
+        out.string ("SHUTDOWN", 0, out!)
+      DOM.ET.KEYDOWN
+        out.string ("KEYDOWN", 0, out!)
+      DOM.ET.KEYUP
+        out.string ("KEYUP", 0, out!)
+      DOM.ET.MOUSEBUTTONDOWN
+        out.string ("DOWN", 0, out!)
+      DOM.ET.MOUSEBUTTONUP
+        out.string ("UP", 0, out!)
+      DOM.ET.MOUSEMOTION
+        out.string ("MOVE", 0, out!)
+      DOM.ET.WHEEL
+        out.string ("WHEEL", 0, out!)
+      DOM.ET.RESIZE
+        out.string ("RESIZE", 0, out!)
+      DOM.ET.ENTER
+        out.string ("ENTER", 0, out!)
+      DOM.ET.LEAVE
+        out.string ("LEAVE", 0, out!)
+      DOM.ET.FOCUS
+        out.string ("FOCUS", 0, out!)
+      DOM.ET.BLUR
+        out.string ("BLUR", 0, out!)
+      DOM.ET.CHANGE
+        out.string ("CHANGE", 0, out!)
+      DOM.ET.INPUT
+        out.string ("INPUT", 0, out!)
+      DOM.ET.CLICK
+        out.string ("CLICK", 0, out!)
+      DOM.ET.OVERFLOW
+        out.string ("OVERFLOW", 0, out!)
+      DOM.ET.NAMED
+        out.string ("NAMED", 0, out!)
+      ELSE
+        out.int (type, 0, out!)
+  :
+  --}}}
+  --{{{  PROC box
+  --* A box to click in and to type into.
+  PROC box (VAL []BYTE id, colour, RESULT DOM.NODE node)
+    SEQ
+      dom.add (DOM.STAGE, "div", "", node)
+      dom.set.attribute (node, "id", id)
+      dom.set.style (node, "width", "200px")
+      dom.set.style (node, "height", "60px")
+      dom.set.style (node, "margin", "4px")
+      dom.set.style (node, "border", "3px solid #444")
+      dom.set.style (node, "background-color", colour)
+  :
+  --}}}
+  --{{{  PROC shown.larger
+  --* A canvas of 40 by 20 pixels, shown at twice that size inside a border
+  -- and a padding, in a box of its own, which the page is to draw larger.
+  PROC shown.larger (VAL []BYTE id, RESULT DOM.NODE holder, node)
+    SEQ
+      dom.add (DOM.STAGE, "div", "", holder)
+      dom.add (holder, "canvas", "", node)
+      dom.set.attribute (node, "id", id)
+      dom.set.int (node, "width", 40)
+      dom.set.int (node, "height", 20)
+      dom.set.style (node, "width", "80px")
+      dom.set.style (node, "height", "40px")
+      dom.set.style (node, "padding", "5px")
+      dom.set.style (node, "border", "3px solid #444")
+  :
+  --}}}
+  VAL INT MOUSE IS ((DOM.ET.MOUSEBUTTONDOWN \/ DOM.ET.MOUSEBUTTONUP) \/ DOM.ET.MOUSEMOTION) \/ ((DOM.ET.ENTER \/ DOM.ET.LEAVE) \/ DOM.ET.CLICK):
+  DOM.NODE pad, pad2, field, scaled, zoomed:
+  DOM.QUEUE queue, away:
+  MOBILE []BYTE text:
+  INT last.time:
+  BOOL in.order:
+  SEQ
+    box ("pad", "#cfe8cf", pad)
+    box ("pad2", "#cfd8e8", pad2)
+    dom.add (DOM.STAGE, "input", "", field)
+    dom.set.attribute (field, "id", "field")
+    --{{{  two canvases that the page draws twice as large
+    DOM.NODE holder:
+    SEQ
+      -- a transformation draws the box larger than it is laid out, from
+      -- its top left corner; margins as large as the box keep the room
+      -- that it is drawn in free
+      shown.larger ("scaled", holder, scaled)
+      dom.set.style (holder, "transform", "scale(2)")
+      dom.set.style (holder, "transform-origin", "0 0")
+      dom.set.style (holder, "margin", "0 96px 56px 0")
+      dom.release (holder)
+      -- a zoom lays it out larger
+      shown.larger ("zoomed", holder, zoomed)
+      dom.set.style (holder, "zoom", "2")
+      dom.release (holder)
+    --}}}
+    --{{{  subscriptions
+    dom.open.queue (queue)
+    -- the first box: keys that do nothing else in the page, except the browser's own
+    dom.listen (queue, pad, DOM.ET.KEYDOWN \/ DOM.ET.KEYUP, DOM.EF.PREVENT.DEFAULT \/ DOM.EF.PLAIN.KEYS)
+    dom.listen (queue, pad, MOUSE \/ (DOM.ET.FOCUS \/ DOM.ET.BLUR), 0)
+    -- the wheel over the box does not move the page
+    dom.listen (queue, pad, DOM.ET.WHEEL, DOM.EF.PREVENT.DEFAULT)
+    dom.listen.named (queue, pad, "contextmenu", DOM.EF.PREVENT.DEFAULT \/ DOM.EF.DISCARD, 5)
+    dom.listen.named (queue, pad, "dblclick", 0, 6)
+    -- the second box: keys that nothing above it hears of, each once however long it is held
+    dom.listen (queue, pad2, DOM.ET.KEYDOWN, DOM.EF.STOP.PROPAGATION \/ DOM.EF.NO.REPEAT)
+    -- the key z wherever it is pressed, before anything else gets it
+    dom.listen.named (queue, DOM.DOCUMENT, "keydown", (DOM.EF.KEY.FILTER \/ DOM.EF.CAPTURE) \/ DOM.EF.STOP.PROPAGATION, INT 'z')
+    -- the field: what is typed, except x
+    dom.listen (queue, field, (DOM.ET.INPUT \/ DOM.ET.CHANGE) \/ (DOM.ET.FOCUS \/ DOM.ET.BLUR), 0)
+    dom.listen.named (queue, field, "keydown", DOM.EF.KEY.FILTER \/ DOM.EF.PREVENT.DEFAULT, INT 'x')
+    -- the canvases: where the mouse is on their bitmaps, and how far it moves
+    dom.listen (queue, scaled, DOM.ET.MOUSEBUTTONDOWN \/ DOM.ET.MOUSEMOTION, 0)
+    dom.listen (queue, zoomed, DOM.ET.MOUSEBUTTONDOWN \/ DOM.ET.MOUSEMOTION, 0)
+    dom.listen (queue, DOM.WINDOW, DOM.ET.RESIZE, 0)
+    -- a queue of its own for the word of the user that ends a pause
+    dom.open.queue (away)
+    dom.listen.named (away, DOM.WINDOW, "domtest-look", 0, 0)
+    --}}}
+    check.errors (errors, "the subscriptions of the second part are made", checks, failures, out!)
+    out.string ("ready for input*n", 0, out!)
+    dom.invoke (pad, "focus")
+    last.time := 0
+    in.order := TRUE
+    INITIAL BOOL running IS TRUE:
+    WHILE running
+      DOM.EVENT event:
+      SEQ
+        dom.wait.event (queue, event)
+        --{{{  a line for the event
+        out.string ("e ", 0, out!)
+        out.type (event[type], out!)
+        IF
+          event[target] = pad
+            out.string (" pad", 0, out!)
+          event[target] = pad2
+            out.string (" pad2", 0, out!)
+          event[target] = field
+            out.string (" field", 0, out!)
+          event[target] = scaled
+            out.string (" scaled", 0, out!)
+          event[target] = zoomed
+            out.string (" zoomed", 0, out!)
+          event[target] = DOM.WINDOW
+            out.string (" window", 0, out!)
+          event[target] = DOM.DOCUMENT
+            out.string (" document", 0, out!)
+          TRUE
+            out.string (" ?", 0, out!)
+        VAL [7]INT numbers IS [event[id], event[mod], event[x], event[y], event[dx], event[dy], event[buttons]]:
+        SEQ i = 0 FOR SIZE numbers
+          SEQ
+            out.string (" ", 0, out!)
+            out.int (numbers[i], 0, out!)
+        out.string ("*n", 0, out!)
+        --}}}
+        in.order := in.order AND (event[time] >= last.time)
+        last.time := event[time]
+        IF
+          (event[type] = DOM.ET.KEYDOWN) AND ((event[target] = pad) AND (event[id] = (INT 'm')))
+            --{{{  look away until the page says "domtest-look"
+            -- (what happens meanwhile waits in the first queue)
+            DOM.EVENT word:
+            dom.wait.event (away, word)
+            --}}}
+          (event[type] = DOM.ET.KEYDOWN) AND ((event[target] = pad) AND (event[id] = DOM.KEY.ESCAPE))
+            running := FALSE
+          TRUE
+            SKIP
+    check (in.order, "the times of the events never went back", checks, failures, out!)
+    check (last.time > 0, "and are times", checks, failures, out!)
+    dom.get.string (field, "value", text)
+    out.string ("the field holds *"", 0, out!)
+    out.string (text, 0, out!)
+    out.string ("*"*n", 0, out!)
+    dom.close.queue (queue)
+    dom.close.queue (away)
+    check.errors (errors, "nothing has failed in the second part", checks, failures, out!)
+:
+--}}}
+
+PROC domtest (CHAN BYTE kyb?, scr!, err!)
+  INT errors, checks, failures:
+  BOOL page:
+  SEQ
+    errors, checks, failures := 0, 0, 0
+    dom.available (page)
+    IF
+      page
+        SEQ
+          check (page, "dom.available: there is a page", checks, failures, scr!)
+          test.handles (errors, checks, failures, scr!)
+          test.document (errors, checks, failures, scr!)
+          test.properties (errors, checks, failures, scr!)
+          test.methods (errors, checks, failures, scr!)
+          test.thrown (errors, checks, failures, scr!)
+          test.queues (errors, checks, failures, scr!)
+          test.processes (errors, checks, failures, scr!)
+          test.functions (errors, checks, failures, scr!)
+          test.decoder (checks, failures, scr!)
+          test.frames (checks, failures, scr!)
+          test.input (errors, checks, failures, scr!)
+          out.string ("domtest: ", 0, scr!)
+          out.int (checks, 0, scr!)
+          out.string (" checks, ", 0, scr!)
+          out.int (failures, 0, scr!)
+          out.string (" failed*n", 0, scr!)
+      TRUE
+        out.string ("domtest: there is no web page here (no DOM): nothing tested*n", 0, scr!)
+    IF
+      failures > 0
+        STOP
+      page
+        --{{{  the end, by the control of the page, from inside an operation
+        -- razor.stop ends the program as the Stop button of the page does;
+        -- the operation that called it goes out with the program and is
+        -- not a failure
+        SEQ
+          scr ! FLUSH
+          dom.invoke (DOM.WINDOW, "razor.stop")
+        --}}}
+      TRUE
+        SKIP
+:

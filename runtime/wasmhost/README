@@ -1,0 +1,270 @@
+The Razor WebAssembly host
+==========================
+
+This directory holds what runs an occam program that was compiled for
+the wasm32 target (a .wasm file linked with the CCSP kernel): under
+node, and in a browser page.  It is plain JavaScript without
+dependencies and without a build step.
+
+  razor-rt.js
+    the run-time core, the same file under node and in a browser: loads
+    the module, drives its scheduler from the host's event loop, and
+    provides the WASI calls for standard input and output, clocks and
+    exit.  What depends on the environment comes from a "binding"; the
+    comment above load () in the file lists what a binding has.
+
+  razor-node.mjs, razor-nodelib.mjs
+    the launcher for node, and what it shares with the other node
+    programs.
+
+  razor-term.js, razor-web.js, razor.html
+    the terminal that a program gets in a page, the browser binding,
+    and the page itself.
+
+  razor-pack.mjs
+    writes a program, the host and (if wanted) data files into one
+    self-contained page.
+
+  razor-serve.mjs
+    a web server for this machine, for trying programs with the page
+    as it is (razor.html), without packing.
+
+  package.json
+    only says that the .js files here are ES modules.
+
+  FILES
+    the files that are installed, one name per line.  They find each
+    other by being in one directory.
+
+  tests/
+    the tests of all this; see "Tests" below.
+
+
+Running a program under node
+----------------------------
+
+  node razor-node.mjs [--plugin FILE]... PROG.wasm [ARGUMENT]...
+
+The program's name (its argument 0) is PROG.wasm without ".wasm", or
+the value of the environment variable RAZOR_WASM_NAME when that is set:
+the driver's launcher script sets it when it was started through a
+symbolic link, so that the program has the link's name, as natively.
+The variable is removed from the program's environment.
+
+The program has the terminal, pipes and files as a native occam program
+has them.  The terminal is left alone until the program waits for a
+key (its keyboard process does when no key is there); from then on keys
+arrive one by one and unechoed, and the interrupt, quit and stop keys
+act as they do natively.  C code that only polls standard input (with
+a time limit, or none) finds the terminal as it is natively, and sees
+a line when Enter is pressed; it sees input from a pipe or a file as
+soon as it is there.  The program's files are this machine's (through
+node:wasi), with $PWD as its current directory.
+
+The exit status is the program's.  Three statuses are the launcher's
+own: 134 with "razor: fatal: MESSAGE" when the program trapped or the
+host could not go on, 126 with "razor: FILE: REASON" when the file
+cannot be run at all, 64 for a wrong command line.
+
+A terminating signal (SIGINT, SIGTERM, SIGHUP, SIGQUIT) ends the program
+with status 0, as it does natively, when the launcher's handler runs:
+when the program is back in the host.  Its scheduler goes back there
+whenever it has nothing to run, and otherwise after a slice of about
+10 ms, but C code that computes can make a slice longer: calls of a
+C function by up to about 250 microseconds plus sixteen calls of it and
+the rest of the pass of the loop that makes them, and the functions of
+blocking calls by up to about 250 microseconds plus five calls of each
+(docs/wasm.md, section 6.2).  The signal then waits until the program
+next returns to the host, unless sleeps or polls of C code earlier in
+the slice have taken the handler away until then (see below).  C code
+that computes without end, and never waits, cannot be ended by these
+signals.
+
+While C code waits inside the host the handler cannot run either, so the
+launcher takes it away and the signal has its default action: the
+process ends at once by the signal, and a shell reports status 128 + N
+(130 for SIGINT, from the interrupt key too, 143 for SIGTERM, 129 for
+SIGHUP, 131 for SIGQUIT, which can also leave a core file of node).
+That is so during a blocking read of standard input from a terminal or a
+pipe that the program's queue of input cannot answer, whether or not it
+then has to wait (a line read with so.gets, for one; a poll without a
+time limit counts as one), a sleep of 20 ms or more, and a poll of
+standard input from a terminal or a pipe with a time limit of 20 ms or
+more that the queue cannot answer.  The queue holds the input that the
+launcher has read for the program and the program has not taken yet, and
+the end of input once a read or a poll has met it, or node, which reads
+ahead of the program, has passed it on, which it does only when the
+program is back in the host; what is still in the terminal or the pipe
+is not in it, and the read or the poll reads it.  It is also so from the
+first sleep or poll that begins 20 ms or more after the first one of the
+slice began, until the program is back in the host.  The sleeps and
+polls that count for this are every sleep of more than 0 ms and every
+poll of standard input from a terminal or a pipe with a time limit that
+the queue cannot answer, however short the limit (a limit of 0 only
+asks; the keyboard process looks for input with such a poll too).  So a
+signal ends a loop of short waits of C code at once, and C code that
+computes after such a loop.  A slice in which the handler is never taken
+away (C code that computes and then only asks for input once, say)
+leaves the signal to the handler, and status 0.  A signal that arrives
+earlier in the slice in which the handler is taken away, while it was
+there but could not run, is lost: node drops it with the handler.
+
+The handler is never taken away while the terminal is in raw mode
+(from the time the program first waits for a key): there the interrupt
+and quit keys are input, and end the program with status 0 when the
+host reads them, and a signal takes effect when the program is back in
+the host, with status 0.
+
+When a signal has ended the program by its default action, a pipe on
+standard input that the program had polled can be left non-blocking,
+and the next command that reads the pipe can then fail ("Resource
+temporarily unavailable").  node itself does the same when SIGHUP or
+SIGQUIT ends it.
+
+
+Running a program in a browser
+------------------------------
+
+  node razor-pack.mjs PROG.wasm [-o PAGE.html] [--title TEXT]
+       [--embed [NAME=]FILE]... [--plugin FILE]... [--arg ARGUMENT]...
+       [--env NAME=VALUE]... [--cols N] [--rows N] [--template FILE]
+
+writes one page that holds everything and works from anywhere, a file
+on a disk included.  The files named with --embed are what the program
+finds, read-only, under "/".
+
+  node razor-serve.mjs [--port N] [--host ADDRESS] [--plugin FILE]...
+       [DIRECTORY | PROG.wasm]
+
+serves a directory to this machine's browser and runs its programs in
+razor.html as it is: http://127.0.0.1:8080/razor/razor.html?wasm=/PROG.wasm
+(browsers load neither modules nor other files for a page that was
+opened from a file, so the unpacked page needs a server).
+
+razor.html runs only what its own server serves.  The program, the
+plug-ins and the files that its address names (wasm=, plugin=, file=)
+must be on the server that the page came from; an address elsewhere
+(another server, or a data:, blob: or javascript: address) is refused
+before anything is loaded, the page says so, and its state is "failed".
+A program and its plug-ins have the authority of the page's own
+scripts: they can change the page and read whatever its server serves,
+so serve only a directory whose programs and files you trust with
+that.  razor-serve.mjs serves this machine only, and tells browsers
+not to show what it serves in a frame of another page (X-Frame-Options
+and Content-Security-Policy frame-ancestors).
+
+The address of either kind of page can add arguments for the program
+(?arg=ONE&arg=TWO) and set the size of the terminal (cols=N, rows=N,
+whole numbers from 2 to 1000 as for the packer; another value is
+ignored, and the terminal says so before the program's output).
+
+A page tells scripts how its program is doing: the attribute
+data-razor-state of the document element is "loading", "running",
+"exited" or "failed", and data-razor-status is the exit status once
+there is one.  window.razor is the object that controls the program
+(state, status, rt, term, stage, done, text (), stop ()); see start ()
+in razor-web.js.  A program that cannot be loaded (it is missing, not
+a Razor program, or made for another host interface) ends in "failed"
+with status 126, and the terminal says why.  A page that cannot even
+get that far (it refuses an address, a file or a plug-in named in its
+address cannot be fetched, its configuration is broken) shows "razor:"
+and the reason in place of the program; its state is "failed", without
+a status, and there is no control object in window.razor.
+
+stop () ends the program with status 0 also when it is called by a
+listener that the program itself made the page run (a plug-in function
+that clicks a button, say).  The exception that ends the program then
+leaves that listener, and the page keeps the browser from reporting it
+as an error of the page, as it does for any exception that is ending
+the program (rt.isUnwinding, below).
+
+
+Plug-ins
+--------
+
+A program that is linked with a library which needs more of the host
+than WASI has (the DOM, a canvas) imports functions of a module called
+"razor".  Plug-ins provide them.  A plug-in is a file that follows the
+convention of the files a browser loads here: no import statement, and
+exactly one export, as the last line,
+
+  export default NAME;
+
+of a function that is called once with the runtime, before the program
+is instantiated, and returns an object:
+
+  name       a name for messages
+  imports    the functions, by their import names (required)
+  caps       capability bits (rt.CAP) that razor.host_caps reports while
+             the plug-in is in use; rt.addCaps (bits) adds some later
+  start ()   the program is about to boot
+  afterRun (status, waiting)
+             after each slice of the program: what it needs next (0 run
+             on, 1 sleep, 2 wait), and the events (rt.EV) that parked
+             calls wait for.  The place to ask for an animation frame
+             when one is waited for
+  exit (status)
+             the program has ended: remove timers and listeners
+
+A plug-in is used when the program imports at least one of its
+functions; where two provide the same function, the first wins.  They
+are looked for in this order: the files named with --plugin, those in
+the environment variable RAZOR_WASM_PLUGINS (separated like the
+directories of PATH), then the files razor-plugin-*.js in this
+directory.  The packer puts them into the page of a program that needs
+any.  A function that nothing provides ends the program with status 1
+and "razor: razor.NAME is not available in this host" when it is called.
+
+The runtime gives a plug-in the program's memory (rt.bytes, rt.words,
+rt.getString, rt.setString and so on: see the object "api" in
+razor-rt.js; a view is only good until the program runs again, because
+its memory can grow), rt.event (mask) to signal events to the program,
+rt.exit (status) and rt.fail (error) to end it, rt.diag (text) for a
+message on its standard error, rt.isUnwinding (e), true when e is the
+exception that is ending the program on its way out of the module (that
+of rt.exit, of a trap or of rt.fail: a plug-in that catches exceptions
+around calls into the page must throw such an e on, and anything once
+rt.dead is true), and rt.host: the page (document, window,
+the element "stage" for what the program shows besides its terminal,
+"terminal", the terminal of the page, and "Terminal", whose create ()
+makes further ones: see razor-term.js) in a browser, { kind: 'node' }
+under node.  rt.event may be called at
+any time, also from a listener that runs while the program is inside
+one of the plug-in's functions; it never runs occam code itself.
+
+A plug-in is also loaded under node (by the launcher, and by the packer
+to check it), so it must not touch the page before its functions are
+called.  tests/razor-plugin-test.js is a small example.  There it is
+loaded as an ES module, the way a browser loads it, whatever its name
+is and whatever package.json lies above it (node's own rule would take
+a .js file under "type": "commonjs" for CommonJS, and warn about one
+under a package.json without a type), and node prints nothing about
+it.  import.meta.url is the file's own address (file:///...), so
+new URL ('data.bin', import.meta.url) names a file next to it, and
+errors and stack traces name the file.  That needs a hook of node's
+loader (module.registerHooks, which came with node 22.15 and 23.5); a
+node without it loads the plug-in from its text through a data:
+address, which import.meta.url then is, and against which no relative
+name can be resolved.  The launcher does not check the convention: with
+the hook, a plug-in that imports a file next to it runs under the
+launcher, but the packer refuses it.  In a page, import.meta.url is the
+plug-in's address on the server (razor.html) or the address of the page
+itself (a packed page, which holds the plug-in's text).
+
+
+Tests
+-----
+
+  node tests/run.mjs [--cc COMPILER] [--build DIRECTORY]
+       [--chrome PROGRAM] [--python PROGRAM] [--list] [PATTERN]...
+
+builds tests/fake.c (a stand-in for an occam program, which does what
+its arguments say) with a C compiler for wasm32-wasip1 (--cc, or
+$RAZOR_TEST_CC, or $WASI_SDK_PATH/bin/wasm32-wasip1-clang) and runs
+everything: the terminal by itself, the core driven in the test's own
+process, the launcher with pipes and files and on a pseudo-terminal
+(which needs python 3), the packer and the server, and packed pages in
+headless Chrome (driven over its debugging protocol by tests/cdp.mjs,
+which is also a program for testing other pages; without Chrome these
+tests are skipped, and the summary says so).  One line per test, then a
+summary; the exit status is 0 only when no test failed.

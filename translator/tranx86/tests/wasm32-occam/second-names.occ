@@ -1,0 +1,83 @@
+--
+--	second-names.occ -- FUNCTIONs whose body is one call of another
+--	FUNCTION with their own parameters, and PROCs likewise, in several
+--	shapes: the compiler gives such a routine no code of its own but a
+--	second name for the routine it calls
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+#INCLUDE "course.module"
+
+INT FUNCTION twice (VAL INT x) IS x + x:
+
+INT FUNCTION double (VAL INT x) IS twice (x):
+
+INT FUNCTION dbl2 (VAL INT x)
+  INT r:
+  VALOF
+    r := twice (x)
+    RESULT r
+:
+
+INT, INT FUNCTION two (VAL INT x, y) IS x + y, x - y:
+
+INT, INT FUNCTION two.again (VAL INT x, y)
+  INT a, b:
+  VALOF
+    a, b := two (x, y)
+    RESULT a, b
+:
+
+REAL64 FUNCTION half (VAL REAL64 x) IS x / 2.0:
+
+REAL64 FUNCTION half.again (VAL REAL64 x) IS half (x):
+
+PROC show (VAL INT n, CHAN BYTE out!)
+  SEQ
+    out.int (n, 0, out!)
+    out ! '*n'
+:
+
+PROC show.again (VAL INT n, CHAN BYTE out!)
+  show (n, out!)
+:
+
+--  not a second name: the parameters are in another order
+PROC show.swapped (CHAN BYTE out!, VAL INT n)
+  show (n, out!)
+:
+
+--  not a second name: a constant parameter
+PROC show.seven (CHAN BYTE out!)
+  show (7, out!)
+:
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  INT a, b:
+  SEQ
+    show (double (21), scr!)
+    show (dbl2 (4), scr!)
+    a, b := two.again (10, 3)
+    show (a, scr!)
+    show (b, scr!)
+    show.again (INT ROUND half.again (9.0), scr!)
+    show.swapped (scr!, 5)
+    show.seven (scr!)
+    --  a second name where a PROC is passed on to run in parallel
+    PAR
+      show.again (100, scr!)
+      SKIP
+:

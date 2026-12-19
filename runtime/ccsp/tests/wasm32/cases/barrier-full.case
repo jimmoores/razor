@@ -1,0 +1,16 @@
+# barrier-full (mobile.c)
+args: barrier-full
+status: 0
+stdout:
+| P1: SYNC
+| P2: SYNC
+| P3: SYNC
+| P1: past the barrier
+| P1: SYNC
+| P2: past the barrier
+| P2: SYNC
+| P3: past the barrier
+| P3: gives up its reference
+| P1: past the barrier again
+| P2: past the barrier again
+| main: all three have ended

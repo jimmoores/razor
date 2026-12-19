@@ -1,0 +1,53 @@
+--
+--	busypair.occ -- a process that waits for a timer beside two processes
+--	that do nothing but communicate with each other: the pair must not
+--	keep the timer process waiting.  Five dots, 100 ms apart, then the
+--	number of messages the pair exchanged in that time.
+--
+#INCLUDE "course.module"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  CHAN INT ping, pong, tick, stop:
+  PAR
+    --{{{  the timer process
+    TIMER tim:
+    INT t:
+    SEQ
+      tim ? t
+      SEQ i = 0 FOR 5
+        SEQ
+          t := t PLUS 100000
+          tim ? AFTER t
+          tick ! i
+      stop ! 0
+    --}}}
+    --{{{  the pair
+    INT n, any:
+    BOOL going:
+    SEQ
+      n, going := 0, TRUE
+      WHILE going
+        PRI ALT
+          stop ? any
+            going := FALSE
+          tick ? any
+            SEQ
+              scr ! '.'
+              scr ! #FF
+          TRUE & SKIP
+            SEQ
+              ping ! n
+              pong ? n
+      ping ! (-1)
+      out.string (" messages: ", 0, scr!)
+      out.int (n, 0, scr!)
+      out.string ("*n", 0, scr!)
+    INT n:
+    SEQ
+      ping ? n
+      WHILE n >= 0
+        SEQ
+          pong ! n + 1
+          ping ? n
+    --}}}
+:

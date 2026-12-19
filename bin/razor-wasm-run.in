@@ -1,0 +1,53 @@
+#! /bin/sh
+#
+#	razor-wasm-run - run a Razor WebAssembly program outside a browser
+#	Copyright (C) 2026 The Razor developers
+#
+#	This program is free software; you can redistribute it and/or modify
+#	it under the terms of the GNU General Public License as published by
+#	the Free Software Foundation; either version 2 of the License, or
+#	(at your option) any later version.
+#
+#	This program is distributed in the hope that it will be useful,
+#	but WITHOUT ANY WARRANTY; without even the implied warranty of
+#	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#	GNU General Public License for more details.
+#
+#	You should have received a copy of the GNU General Public License
+#	along with this program; if not, write to the Free Software
+#	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+#
+#	Usage: razor-wasm-run [host option ...] PROGRAM.wasm [argument ...]
+#
+#	Runs the program with node and Razor's JavaScript host, to which all the
+#	arguments go.  The launcher script that the compiler driver writes next
+#	to every WebAssembly program calls this (unless RAZOR_WASM_RUNNER names
+#	another command to run the program with).
+#
+#	RAZOR_NODE names the node to use instead of the one found when Razor
+#	was configured.  If none was found then and none is named, the exit
+#	status is 77: a test that is such a program counts as not run, not as
+#	failed ("make check" of Razor itself relies on that).
+#
+
+progname=$(basename "$0")
+node=${RAZOR_NODE:-@NODE@}
+host="@KROC_WASMDIR@/razor-node.mjs"
+
+if [ "X$node" = "Xno" ]; then
+	printf '%s: node is needed to run a WebAssembly program, and none was found when Razor was configured\n' "$progname" 1>&2
+	printf '%s: set RAZOR_NODE to a node executable\n' "$progname" 1>&2
+	exit 77
+fi
+if ! command -v "$node" >/dev/null 2>&1; then
+	printf '%s: node is needed to run a WebAssembly program, and %s cannot be run\n' "$progname" "$node" 1>&2
+	printf '%s: set RAZOR_NODE to a node executable\n' "$progname" 1>&2
+	exit 127
+fi
+
+if [ ! -f "$host" ]; then
+	printf '%s: cannot find %s (the host for WebAssembly programs is not installed)\n' "$progname" "$host" 1>&2
+	exit 127
+fi
+
+exec "$node" "$host" "$@"

@@ -1,0 +1,9 @@
+# bcall-again-warm (bcall.c)
+args: bcall-again-warm
+status: 0
+stdout:
+| main: cheap ticks for 50000 microseconds
+| main: B.busy.again (300000, calls)
+| main: the function has been called for 300000 microseconds: yes
+| main: no call of ccsp_wasm_run () since the cheap ticks has taken 100000 microseconds or more: yes
+| host: has not been asked to wait: yes

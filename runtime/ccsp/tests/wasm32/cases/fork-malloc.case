@@ -1,0 +1,7 @@
+# fork-malloc (mobile.c)
+args: fork-malloc
+status: 0
+stdout:
+| process: runs
+| process: releases its workspace and ends
+| main: the process has sent 12

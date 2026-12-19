@@ -1,0 +1,15 @@
+--
+--	overflow.occ -- an addition that overflows
+--
+#INCLUDE "say.inc"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  INT x:
+  SEQ
+    say ("before*n", scr!)
+    settle ()
+    x := MOSTPOS INT
+    SEQ j = 0 FOR 2
+      x := x + j
+    say ("after*n", scr!)
+:

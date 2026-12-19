@@ -1,0 +1,39 @@
+--
+--	timeralt.occ -- one ALT with three timer guards and a channel: the
+--	guards must be taken in the order of their times (a at 100 ms, the
+--	channel at 150 ms, b at 200 ms, c at 300 ms), whatever their order
+--	in the ALT
+--
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  CHAN INT ch:
+  PAR
+    TIMER tim:
+    INT t:
+    SEQ
+      tim ? t
+      tim ? AFTER t PLUS 150000
+      ch ! 1
+    TIMER tim:
+    INT t, x:
+    BOOL a, b, c:
+    SEQ
+      a, b, c := TRUE, TRUE, TRUE
+      tim ? t
+      SEQ i = 0 FOR 4
+        ALT
+          c & tim ? AFTER t PLUS 300000
+            SEQ
+              scr ! 'c'
+              c := FALSE
+          b & tim ? AFTER t PLUS 200000
+            SEQ
+              scr ! 'b'
+              b := FALSE
+          ch ? x
+            scr ! 'x'
+          a & tim ? AFTER t PLUS 100000
+            SEQ
+              scr ! 'a'
+              a := FALSE
+      scr ! '*n'
+:

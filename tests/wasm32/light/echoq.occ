@@ -1,0 +1,14 @@
+--
+--	echoq.occ -- copies the keyboard to the screen until it reads 'q'
+--	(the 'q' is copied too); every byte is flushed at once
+--
+PROC echoq (CHAN BYTE kyb?, scr!, err!)
+  BYTE ch:
+  SEQ
+    ch := ' '
+    WHILE ch <> 'q'
+      SEQ
+        kyb ? ch
+        scr ! ch
+        scr ! #FF
+:

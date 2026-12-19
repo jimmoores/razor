@@ -1,0 +1,14 @@
+# alt-channels (alt.c)
+args: alt-channels
+status: 0
+stdout:
+| drv: a ! 1
+| alt: a ? 1
+| drv: b ! 2
+| alt: b ? 2
+| drv: a ! 3
+| hlp: b ! 4
+| alt: a ? 3
+| alt: b ? 4
+| alt: four rounds done
+| main: both have ended

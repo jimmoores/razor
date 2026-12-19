@@ -1,0 +1,34 @@
+--
+--	wrap.occ -- a wait of half a second while the clock wraps round.
+--	The test starts this program with a clock that is 300 ms short of
+--	the end of its 32 bits, or of the largest INT.  The two signs say on
+--	which side of zero the clock was before and after the wait.
+--
+#INCLUDE "course.module"
+
+PROC sign (VAL INT t, CHAN BYTE out!)
+  IF
+    t < 0
+      out ! '-'
+    TRUE
+      out ! '+'
+:
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  TIMER tim:
+  INT t0, t1, t:
+  SEQ
+    tim ? t0
+    tim ? AFTER t0 PLUS 500000
+    tim ? t1
+    sign (t0, scr!)
+    sign (t1, scr!)
+    IF
+      ((t1 MINUS t0) > 500000) AND ((t1 MINUS t0) < 900000)
+        out.string (" wait ok", 0, scr!)
+      TRUE
+        SEQ
+          out.string (" wait WRONG:", 0, scr!)
+          out.int (t1 MINUS t0, 0, scr!)
+    out.string ("*n", 0, scr!)
+:

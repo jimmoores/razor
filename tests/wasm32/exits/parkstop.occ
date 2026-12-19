@@ -1,0 +1,20 @@
+--
+--	parkstop.occ -- a blocking call is parked for ever while another process stops with an error
+--
+#INCLUDE "say.inc"
+
+#PRAGMA EXTERNAL "PROC C.trap.now (VAL INT how) = 0"
+#PRAGMA EXTERNAL "PROC B.park.forever () = 3"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  SEQ
+    say ("before*n", scr!)
+    settle ()
+    PAR
+      B.park.forever ()
+      SEQ
+        say ("stop*n", scr!)
+        settle ()
+        STOP
+    say ("after*n", scr!)
+:

@@ -1,0 +1,11 @@
+# chan-extended-out-first (chan.c)
+args: chan-extended-out-first
+status: 0
+stdout:
+| out: c ! 43
+| in: c ?? x
+| in: x = 43, the output has not finished yet
+| in: end of the extended input
+| in: done
+| out: done
+| main: both have ended, the channel word is 0

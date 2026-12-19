@@ -1,0 +1,61 @@
+--
+--	externals.occ -- calls of C functions: an ordinary one (C.), blocking
+--	ones (B., BX.) and KILLCALL on the channel of a blocking call that
+--	has finished.  Link with externals-c.c.
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+#INCLUDE "course.module"
+
+#PRAGMA EXTERNAL "PROC C.sum3 (VAL INT a, b, INT r) = 0"
+#PRAGMA EXTERNAL "PROC C.fill (VAL INT v, []BYTE buf, RESULT INT n) = 0"
+#PRAGMA EXTERNAL "PROC B.slow.sum (VAL INT a, b, INT r) = 3"
+#PRAGMA EXTERNAL "PROC BX.slow.mul (CHAN OF ANY c, VAL INT a, b, INT r) = 3"
+
+PROC show (VAL []BYTE what, VAL INT n, CHAN BYTE out!)
+  SEQ
+    out.string (what, 0, out!)
+    out.int (n, 0, out!)
+    out ! '*n'
+:
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  INT r, n:
+  [8]BYTE buf:
+  SEQ
+    C.sum3 (40, 2, r)
+    show ("C.sum3 ", r, scr!)
+    C.fill (65, buf, n)
+    show ("C.fill wrote ", n, scr!)
+    out.string (buf, 0, scr!)
+    scr ! '*n'
+    B.slow.sum (100, 23, r)
+    show ("B.slow.sum ", r, scr!)
+    --  other processes go on (or wait their turn) while the call is made
+    CHAN INT c:
+    CHAN OF ANY kill:
+    INT res:
+    PAR
+      SEQ
+        BX.slow.mul (kill, 6, 7, r)
+        c ! r
+      INT v:
+      SEQ
+        c ? v
+        show ("BX.slow.mul ", v, scr!)
+        KILLCALL (kill, res)
+        show ("KILLCALL afterwards ", res, scr!)
+:

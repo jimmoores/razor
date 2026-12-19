@@ -1,0 +1,38 @@
+--
+--	renlib.occ -- PROCs whose body is nothing but a call of another PROC
+--	with their own parameters: the compiler gives such a PROC no code,
+--	only its name and a jump to the entry of the other one
+--
+#INCLUDE "course.module"
+
+PROC ren.twice (VAL []BYTE s, CHAN BYTE out!)
+  SEQ
+    out.string (s, 0, out!)
+    out.string (s, 0, out!)
+:
+
+--  a PROC with jumps in it: the label seen last before the next name is
+--  then not the entry of anything
+PROC ren.count (VAL INT n, CHAN BYTE out!)
+  SEQ i = 0 FOR n
+    IF
+      (i \ 2) = 0
+        out ! 'e'
+      TRUE
+        out ! 'o'
+:
+
+--  a second name of a PROC of this module (not the one just before it)
+PROC ren.again (VAL []BYTE s, CHAN BYTE out!)
+  ren.twice (s, out!)
+:
+
+--  a second name of a second name
+PROC ren.chain (VAL []BYTE s, CHAN BYTE out!)
+  ren.again (s, out!)
+:
+
+--  a second name of a PROC of another module
+PROC ren.say (VAL []BYTE s, VAL INT field, CHAN BYTE out!)
+  out.string (s, field, out!)
+:

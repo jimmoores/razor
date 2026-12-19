@@ -1,0 +1,5 @@
+--- stdout
+after the stop: 3
+after MRELEASEP: 0
+--- stderr
+--- status 0

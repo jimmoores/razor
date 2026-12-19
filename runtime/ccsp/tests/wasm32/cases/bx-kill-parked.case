@@ -1,0 +1,13 @@
+# bx-kill-parked (bcall.c)
+args: bx-kill-parked
+status: 0
+stdout:
+| A: BX.take (kill, x)
+| B: the kill word holds something of the kernel's: yes
+| B: KILLCALL gives 0; the kill word is 0
+| B: C.give (9)
+| A: continues; x is untouched: yes
+| A: the function was given the address of its second argument: yes
+| A: it was called 1 times
+| main: both have ended; the box is still full: yes
+| host: has not been asked to wait: yes

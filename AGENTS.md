@@ -20,3 +20,6 @@ KRoC 64-bit port
 
 # Past fixes
 @ai/fixes.md
+
+# WebAssembly target
+@ai/wasm.md

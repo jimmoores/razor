@@ -1,0 +1,623 @@
+--
+--	canvas.occ -- drawing in a web page
+--	Copyright (C) 2026 The Razor developers
+--
+--	This library is free software; you can redistribute it and/or
+--	modify it under the terms of the GNU Lesser General Public
+--	License as published by the Free Software Foundation, either
+--	version 2 of the License, or (at your option) any later version.
+--
+--	This library is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+--	Lesser General Public License for more details.
+--
+--	You should have received a copy of the GNU Lesser General Public
+--	License along with this library.  If not, see
+--	<http://www.gnu.org/licenses/>.
+--
+
+--** Drawing in a web page.
+--
+-- A canvas is an element of the page ([@code DOM.NODE] of the dom module)
+-- with a bitmap that the program draws into: [@ref canvas.open] makes one,
+-- [@ref canvas.find] takes one that the page has.  What the user does with
+-- it comes through the events of the dom module, subscribed to with the
+-- handle of the canvas.
+--
+-- Coordinates are pixels of the bitmap, x to the right and y downwards
+-- from the top left corner.  A rectangle that is filled or cleared covers
+-- the pixels from [@code (x, y)] to
+-- [@code (x + width - 1, y + height - 1)].  A line or an outline of width
+-- one covers the pixels that it is given: a point of a path is the middle
+-- of its pixel, and lines have square ends (the [@code lineCap] of the
+-- browser is [@code "square"] for a canvas of this module), so the pixels
+-- at the two ends of a line are covered like those in between.
+-- Transformations ([@ref canvas.translate], [@ref canvas.rotate],
+-- [@ref canvas.scale]) apply to all of this.
+--
+-- Colours are [@code #RRGGBB] as in the raster module; what is above the
+-- lowest 24 bits is ignored, and the operations with [@code alpha] in
+-- their names take the opacity separately, from 0 (nothing) to 255
+-- (solid).
+--
+-- The bitmap has the size that the program asks for and is shown at one
+-- pixel of the bitmap for one pixel of the page (a CSS pixel, which is
+-- several pixels of a high-resolution display): see [@ref canvas.set.size],
+-- [@ref canvas.set.display.size] and [@ref canvas.pixel.ratio].
+--
+-- Each operation is carried out at once and as a whole, so processes that
+-- know the handle can all draw.  A process that changes the colour and
+-- then draws can have another process change the colour in between,
+-- though: [@ref canvas.server] is a process that owns the drawing state
+-- and takes its commands from a channel, which processes can share.
+--
+-- What is not wrapped here is reached with the operations on properties
+-- and methods of the dom module and the handle that [@ref canvas.context]
+-- gives.
+--
+-- @module canvas
+
+#INCLUDE "dom.module"
+#INCLUDE "canvas.inc"
+
+--{{{  externals
+--* @private
+#PRAGMA EXTERNAL "PROC C.canvas.caps (RESULT INT caps) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.canvas.open (VAL INT width, height, RESULT DOM.NODE canvas) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.canvas.check (VAL DOM.NODE node, RESULT INT is.canvas) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.canvas.size (VAL DOM.NODE canvas, VAL INT which, RESULT INT width, height) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.canvas.resize (VAL DOM.NODE canvas, VAL INT which, width, height) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.canvas.colour (VAL DOM.NODE canvas, VAL INT which, colour, alpha) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.canvas.line.width (VAL DOM.NODE canvas, VAL REAL32 width) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.canvas.font (VAL DOM.NODE canvas, VAL []BYTE font) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.canvas.state (VAL DOM.NODE canvas, VAL INT op, VAL REAL32 a, b) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.canvas.path (VAL DOM.NODE canvas, VAL INT op, x, y) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.canvas.arc (VAL DOM.NODE canvas, VAL INT x, y, radius, VAL REAL32 from, to) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.canvas.rect (VAL DOM.NODE canvas, VAL INT op, x, y, width, height) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.canvas.line (VAL DOM.NODE canvas, VAL INT x0, y0, x1, y1) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.canvas.text (VAL DOM.NODE canvas, VAL INT op, VAL []BYTE text, VAL INT x, y, RESULT INT width) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.canvas.put (VAL DOM.NODE canvas, VAL [][]INT raster, VAL INT sx, sy, width, height, x, y) = 0"
+--* @private
+#PRAGMA EXTERNAL "PROC C.canvas.get (VAL DOM.NODE canvas, VAL INT x, y, [][]INT pixels) = 0"
+--}}}
+
+--{{{  canvases
+--{{{  PROC canvas.available
+--* Ask whether there is a page to draw in.
+-- @param available [@code FALSE] when the program is run from the command
+--   line; nothing else of this module may be used then
+PROC canvas.available (RESULT BOOL available)
+  INT caps:
+  SEQ
+    C.canvas.caps (caps)
+    available := (caps /\ 2) <> 0
+:
+--}}}
+--{{{  PROC canvas.open
+--* Make a canvas.
+-- It is put at the end of [@code DOM.STAGE], the part of the page for what
+-- programs show; [@code dom.append] moves it elsewhere.  It is transparent
+-- until something is drawn.
+-- @param width, height The size of its bitmap, which is also the size it
+--   is shown at, as far as the layout of the page allows (see
+--   [@ref canvas.set.display.size])
+-- @param canvas The canvas
+PROC canvas.open (VAL INT width, height, RESULT DOM.NODE canvas)
+  C.canvas.open (width, height, canvas)
+:
+--}}}
+--{{{  PROC canvas.find
+--* Find a canvas that the page has.
+-- @param selector A CSS selector, such as [@code "canvas"] or
+--   [@code "#chart"]
+-- @param canvas The first element that matches, if it is a canvas;
+--   [@code DOM.NULL] otherwise
+PROC canvas.find (VAL []BYTE selector, RESULT DOM.NODE canvas)
+  INT is.canvas:
+  SEQ
+    dom.find (selector, canvas)
+    C.canvas.check (canvas, is.canvas)
+    IF
+      is.canvas = 0
+        SEQ
+          dom.release (canvas)
+          canvas := DOM.NULL
+      TRUE
+        SKIP
+:
+--}}}
+--{{{  PROC canvas.context
+--* Get the drawing context of a canvas.
+-- This is the object of the browser that the operations of this module
+-- work on (a [@code CanvasRenderingContext2D]).  With it and the dom
+-- module a program reaches what this module does not wrap:
+-- [@code dom.set.string (context, "lineCap", "round")].
+-- @param canvas The canvas
+-- @param context A handle of its context, to be released when it is no
+--   longer needed
+PROC canvas.context (VAL DOM.NODE canvas, RESULT DOM.NODE context)
+  DOM.NODE kind:
+  INT is.canvas:
+  SEQ
+    -- a canvas that this module has not seen yet gets its drawing state
+    -- here, not after the program has changed the context
+    C.canvas.check (canvas, is.canvas)
+    dom.new.string ("2d", kind)
+    dom.call (canvas, "getContext", [kind], context)
+    dom.release (kind)
+:
+--}}}
+--{{{  PROC canvas.set.size
+--* Change the size of the bitmap of a canvas.
+-- The canvas becomes transparent and its drawing state (colours, line
+-- width, font, transformation) goes back to what a new canvas has.  The
+-- size at which the canvas is shown does not change: see
+-- [@ref canvas.set.display.size].
+-- @param canvas The canvas
+-- @param width, height The new size, in pixels
+PROC canvas.set.size (VAL DOM.NODE canvas, VAL INT width, height)
+  C.canvas.resize (canvas, 0, width, height)
+:
+--}}}
+--{{{  PROC canvas.get.size
+--* Get the size of the bitmap of a canvas.
+-- @param canvas The canvas
+-- @param width, height The size, in pixels
+PROC canvas.get.size (VAL DOM.NODE canvas, RESULT INT width, height)
+  C.canvas.size (canvas, 0, width, height)
+:
+--}}}
+--{{{  PROC canvas.set.display.size
+--* Change the size at which a canvas is shown.
+-- The browser stretches the bitmap to this size, without smoothing.
+-- Positions of the mouse are reported in pixels of the bitmap whatever
+-- the size.  A border and a padding of the canvas come round this size:
+-- the canvas's own style is given the width, the height and
+-- [@code box-sizing: content-box], which hold whatever the style sheets
+-- of the page say about them (but for a rule marked [@code !important]),
+-- also for a canvas that is not in the page yet.  The layout of the page
+-- can still make it narrower or wider (a [@code max-width] or a
+-- [@code min-width], a flex box): in the page that [@code razor --html]
+-- writes, a style rule gives a canvas in the stage
+-- [@code max-width: 100%], so the box in which it shows its bitmap is no
+-- wider than the element that the canvas is in (the stage, or a box in
+-- the stage; for a canvas that the program positions with
+-- [@code position: absolute] or [@code fixed], the box that it is
+-- positioned in), and a border and a padding, which come round that box,
+-- can reach beyond it.  A size below one is one.
+-- @param canvas The canvas
+-- @param width, height The size in the page, in CSS pixels, of the box in
+--   which the bitmap is shown
+PROC canvas.set.display.size (VAL DOM.NODE canvas, VAL INT width, height)
+  C.canvas.resize (canvas, 1, width, height)
+:
+--}}}
+--{{{  PROC canvas.get.display.size
+--* Get the size at which a canvas is shown.
+-- In whole pixels, this is what [@ref canvas.set.display.size] sets,
+-- unless the program has changed the width, the height or the
+-- [@code box-sizing] of the canvas's style itself, or the layout of the
+-- page makes the canvas narrower or wider.  A transformation or a zoom
+-- with which the page draws the canvas larger or smaller does not count.
+-- @param canvas The canvas
+-- @param width, height The size in the page, in CSS pixels, of the box in
+--   which the bitmap is shown, without a border or a padding; zero while
+--   the canvas is not part of the page or is not displayed
+--   ([@code display: none] on it or on an element that it is in), but not
+--   while it is only invisible ([@code visibility: hidden])
+PROC canvas.get.display.size (VAL DOM.NODE canvas, RESULT INT width, height)
+  C.canvas.size (canvas, 1, width, height)
+:
+--}}}
+--{{{  PROC canvas.pixel.ratio
+--* Get the number of display pixels that one CSS pixel covers.
+-- A canvas whose bitmap is this many times as large as the size it is
+-- shown at is drawn at the full resolution of the display.
+-- @param ratio 1.0 on an ordinary display, 2.0 or more on a
+--   high-resolution one; it also changes when the user zooms the page
+PROC canvas.pixel.ratio (RESULT REAL32 ratio)
+  REAL64 r:
+  SEQ
+    dom.get.real (DOM.WINDOW, "devicePixelRatio", r)
+    ratio := REAL32 ROUND r
+:
+--}}}
+--}}}
+--{{{  drawing state
+--{{{  PROC canvas.set.fill
+--* Set the colour for areas and text.
+-- @param canvas The canvas
+-- @param colour The colour, [@code #RRGGBB]
+PROC canvas.set.fill (VAL DOM.NODE canvas, VAL INT colour)
+  C.canvas.colour (canvas, 0, colour, 255)
+:
+--}}}
+--{{{  PROC canvas.set.fill.alpha
+--* Set the colour for areas and text, with its opacity.
+-- @param canvas The canvas
+-- @param colour The colour, [@code #RRGGBB]
+-- @param alpha From 0 (nothing is drawn) to 255 (solid)
+PROC canvas.set.fill.alpha (VAL DOM.NODE canvas, VAL INT colour, alpha)
+  C.canvas.colour (canvas, 0, colour, alpha)
+:
+--}}}
+--{{{  PROC canvas.set.stroke
+--* Set the colour for lines and outlines.
+-- @param canvas The canvas
+-- @param colour The colour, [@code #RRGGBB]
+PROC canvas.set.stroke (VAL DOM.NODE canvas, VAL INT colour)
+  C.canvas.colour (canvas, 1, colour, 255)
+:
+--}}}
+--{{{  PROC canvas.set.stroke.alpha
+--* Set the colour for lines and outlines, with its opacity.
+-- @param canvas The canvas
+-- @param colour The colour, [@code #RRGGBB]
+-- @param alpha From 0 (nothing is drawn) to 255 (solid)
+PROC canvas.set.stroke.alpha (VAL DOM.NODE canvas, VAL INT colour, alpha)
+  C.canvas.colour (canvas, 1, colour, alpha)
+:
+--}}}
+--{{{  PROC canvas.set.line.width
+--* Set the width of lines and outlines.
+-- @param canvas The canvas
+-- @param width The width in pixels (1.0 in a new canvas)
+PROC canvas.set.line.width (VAL DOM.NODE canvas, VAL REAL32 width)
+  C.canvas.line.width (canvas, width)
+:
+--}}}
+--{{{  PROC canvas.set.font
+--* Set the font for text.
+-- @param canvas The canvas
+-- @param font A CSS font description, such as [@code "16px sans-serif"]
+--   or [@code "bold 12px monospace"] (a new canvas has
+--   [@code "10px sans-serif"])
+PROC canvas.set.font (VAL DOM.NODE canvas, VAL []BYTE font)
+  C.canvas.font (canvas, font)
+:
+--}}}
+--{{{  PROC canvas.save
+--* Remember the drawing state: colours, line width, font, transformation.
+-- States are kept on a stack; [@ref canvas.restore] takes the last one
+-- off.
+-- @param canvas The canvas
+PROC canvas.save (VAL DOM.NODE canvas)
+  C.canvas.state (canvas, 0, 0.0, 0.0)
+:
+--}}}
+--{{{  PROC canvas.restore
+--* Go back to the drawing state that was last remembered.
+-- @param canvas The canvas
+PROC canvas.restore (VAL DOM.NODE canvas)
+  C.canvas.state (canvas, 1, 0.0, 0.0)
+:
+--}}}
+--{{{  PROC canvas.translate
+--* Move the origin of the coordinates.
+-- @param canvas The canvas
+-- @param x, y Where the new origin is, in the present coordinates
+PROC canvas.translate (VAL DOM.NODE canvas, VAL REAL32 x, y)
+  C.canvas.state (canvas, 2, x, y)
+:
+--}}}
+--{{{  PROC canvas.rotate
+--* Turn the coordinates about their origin.
+-- @param canvas The canvas
+-- @param angle The angle in radians, clockwise
+PROC canvas.rotate (VAL DOM.NODE canvas, VAL REAL32 angle)
+  C.canvas.state (canvas, 3, angle, 0.0)
+:
+--}}}
+--{{{  PROC canvas.scale
+--* Stretch the coordinates.
+-- @param canvas The canvas
+-- @param x, y The factors for the two directions
+PROC canvas.scale (VAL DOM.NODE canvas, VAL REAL32 x, y)
+  C.canvas.state (canvas, 4, x, y)
+:
+--}}}
+--{{{  PROC canvas.reset.transform
+--* Go back to coordinates that are the pixels of the bitmap.
+-- @param canvas The canvas
+PROC canvas.reset.transform (VAL DOM.NODE canvas)
+  C.canvas.state (canvas, 5, 0.0, 0.0)
+:
+--}}}
+--}}}
+--{{{  paths
+--{{{  PROC canvas.begin.path
+--* Start a new path.
+-- A path is a shape made of lines and arcs, which is then filled
+-- ([@ref canvas.fill]) or drawn ([@ref canvas.stroke]).
+-- @param canvas The canvas
+PROC canvas.begin.path (VAL DOM.NODE canvas)
+  C.canvas.path (canvas, 0, 0, 0)
+:
+--}}}
+--{{{  PROC canvas.move.to
+--* Continue the path at another point, without a line to it.
+-- @param canvas The canvas
+-- @param x, y The point
+PROC canvas.move.to (VAL DOM.NODE canvas, VAL INT x, y)
+  C.canvas.path (canvas, 1, x, y)
+:
+--}}}
+--{{{  PROC canvas.line.to
+--* Add a line from the end of the path to a point.
+-- @param canvas The canvas
+-- @param x, y The point
+PROC canvas.line.to (VAL DOM.NODE canvas, VAL INT x, y)
+  C.canvas.path (canvas, 2, x, y)
+:
+--}}}
+--{{{  PROC canvas.arc
+--* Add an arc of a circle to the path.
+-- If the path has an end already, a line joins it to the start of the arc.
+-- @param canvas The canvas
+-- @param x, y The centre of the circle
+-- @param radius Its radius
+-- @param from, to Where the arc starts and ends: angles in radians,
+--   clockwise from the direction of the x axis
+PROC canvas.arc (VAL DOM.NODE canvas, VAL INT x, y, radius, VAL REAL32 from, to)
+  C.canvas.arc (canvas, x, y, radius, from, to)
+:
+--}}}
+--{{{  PROC canvas.rect
+--* Add a rectangle to the path.
+-- It is the area that [@ref canvas.fill.rect] fills: its corners are
+-- corners of pixels, where the other points of a path are their middles.
+-- (To outline the pixels along its edge, use [@ref canvas.stroke.rect].)
+-- @param canvas The canvas
+-- @param x, y Its top left corner
+-- @param width, height Its size
+PROC canvas.rect (VAL DOM.NODE canvas, VAL INT x, y, width, height)
+  C.canvas.rect (canvas, 3, x, y, width, height)
+:
+--}}}
+--{{{  PROC canvas.close.path
+--* Add a line from the end of the path back to where it started.
+-- @param canvas The canvas
+PROC canvas.close.path (VAL DOM.NODE canvas)
+  C.canvas.path (canvas, 3, 0, 0)
+:
+--}}}
+--{{{  PROC canvas.fill
+--* Fill the inside of the path with the fill colour.
+-- @param canvas The canvas
+PROC canvas.fill (VAL DOM.NODE canvas)
+  C.canvas.path (canvas, 4, 0, 0)
+:
+--}}}
+--{{{  PROC canvas.stroke
+--* Draw the path with the stroke colour and the line width.
+-- @param canvas The canvas
+PROC canvas.stroke (VAL DOM.NODE canvas)
+  C.canvas.path (canvas, 5, 0, 0)
+:
+--}}}
+--}}}
+--{{{  shapes
+--{{{  PROC canvas.fill.rect
+--* Fill a rectangle with the fill colour.
+-- @param canvas The canvas
+-- @param x, y Its top left corner
+-- @param width, height Its size
+PROC canvas.fill.rect (VAL DOM.NODE canvas, VAL INT x, y, width, height)
+  C.canvas.rect (canvas, 0, x, y, width, height)
+:
+--}}}
+--{{{  PROC canvas.stroke.rect
+--* Outline a rectangle with the stroke colour.
+-- With a line width of one the outline is the outermost pixels of what
+-- [@ref canvas.fill.rect] fills.
+-- @param canvas The canvas
+-- @param x, y Its top left corner
+-- @param width, height Its size
+PROC canvas.stroke.rect (VAL DOM.NODE canvas, VAL INT x, y, width, height)
+  C.canvas.rect (canvas, 1, x, y, width, height)
+:
+--}}}
+--{{{  PROC canvas.clear.rect
+--* Make a rectangle transparent.
+-- @param canvas The canvas
+-- @param x, y Its top left corner
+-- @param width, height Its size
+PROC canvas.clear.rect (VAL DOM.NODE canvas, VAL INT x, y, width, height)
+  C.canvas.rect (canvas, 2, x, y, width, height)
+:
+--}}}
+--{{{  PROC canvas.clear
+--* Make the whole canvas transparent, whatever the transformation is.
+-- @param canvas The canvas
+PROC canvas.clear (VAL DOM.NODE canvas)
+  INT width, height:
+  SEQ
+    C.canvas.size (canvas, 0, width, height)
+    C.canvas.state (canvas, 0, 0.0, 0.0)
+    C.canvas.state (canvas, 5, 0.0, 0.0)
+    C.canvas.rect (canvas, 2, 0, 0, width, height)
+    C.canvas.state (canvas, 1, 0.0, 0.0)
+:
+--}}}
+--{{{  PROC canvas.line
+--* Draw a line with the stroke colour.
+-- The path is used for it: a path that was being built is lost.
+-- @param canvas The canvas
+-- @param x0, y0 One end
+-- @param x1, y1 The other end
+PROC canvas.line (VAL DOM.NODE canvas, VAL INT x0, y0, x1, y1)
+  C.canvas.line (canvas, x0, y0, x1, y1)
+:
+--}}}
+--{{{  PROC canvas.fill.circle
+--* Fill a circle with the fill colour.
+-- The path is used for it: a path that was being built is lost.
+-- @param canvas The canvas
+-- @param x, y Its centre
+-- @param radius Its radius
+PROC canvas.fill.circle (VAL DOM.NODE canvas, VAL INT x, y, radius)
+  SEQ
+    C.canvas.path (canvas, 0, 0, 0)
+    C.canvas.arc (canvas, x, y, radius, 0.0, 6.2831855)
+    C.canvas.path (canvas, 4, 0, 0)
+:
+--}}}
+--{{{  PROC canvas.stroke.circle
+--* Outline a circle with the stroke colour.
+-- The path is used for it: a path that was being built is lost.
+-- @param canvas The canvas
+-- @param x, y Its centre
+-- @param radius Its radius
+PROC canvas.stroke.circle (VAL DOM.NODE canvas, VAL INT x, y, radius)
+  SEQ
+    C.canvas.path (canvas, 0, 0, 0)
+    C.canvas.arc (canvas, x, y, radius, 0.0, 6.2831855)
+    C.canvas.path (canvas, 5, 0, 0)
+:
+--}}}
+--}}}
+--{{{  text
+--{{{  PROC canvas.fill.text
+--* Draw text with the fill colour and the font.
+-- @param canvas The canvas
+-- @param text The text (UTF-8)
+-- @param x, y Where the text starts: the left end of its baseline
+PROC canvas.fill.text (VAL DOM.NODE canvas, VAL []BYTE text, VAL INT x, y)
+  INT width:
+  C.canvas.text (canvas, 0, text, x, y, width)
+:
+--}}}
+--{{{  PROC canvas.stroke.text
+--* Draw the outlines of text with the stroke colour and the font.
+-- @param canvas The canvas
+-- @param text The text (UTF-8)
+-- @param x, y Where the text starts: the left end of its baseline
+PROC canvas.stroke.text (VAL DOM.NODE canvas, VAL []BYTE text, VAL INT x, y)
+  INT width:
+  C.canvas.text (canvas, 1, text, x, y, width)
+:
+--}}}
+--{{{  PROC canvas.measure.text
+--* Get the width that a text would have in the font.
+-- @param canvas The canvas
+-- @param text The text (UTF-8)
+-- @param width Its width in pixels, rounded up
+PROC canvas.measure.text (VAL DOM.NODE canvas, VAL []BYTE text, RESULT INT width)
+  C.canvas.text (canvas, 2, text, 0, 0, width)
+:
+--}}}
+--}}}
+--{{{  pixels
+--{{{  PROC canvas.put.raster
+--* Copy a raster into a canvas.
+-- The pixels of the canvas are replaced, not painted over, and the
+-- transformation does not apply.  The pixels of a raster are solid:
+-- whatever is above the lowest 24 bits of a pixel is ignored.
+-- @param canvas The canvas
+-- @param raster The raster: rows of pixels [@code #RRGGBB], as
+--   [@code RASTER] of the raster module
+-- @param x, y Where its top left corner goes
+PROC canvas.put.raster (VAL DOM.NODE canvas, VAL [][]INT raster, VAL INT x, y)
+  IF
+    (SIZE raster) = 0
+      SKIP
+    TRUE
+      C.canvas.put (canvas, raster, 0, 0, SIZE raster[0], SIZE raster, x, y)
+:
+--}}}
+--{{{  PROC canvas.put.raster.part
+--* Copy a rectangle of a raster into a canvas.
+-- @param canvas The canvas
+-- @param raster The raster
+-- @param sx, sy The top left corner of the rectangle in the raster
+-- @param width, height Its size; it must lie inside the raster
+-- @param x, y Where its top left corner goes in the canvas
+PROC canvas.put.raster.part (VAL DOM.NODE canvas, VAL [][]INT raster, VAL INT sx, sy, width, height, x, y)
+  C.canvas.put (canvas, raster, sx, sy, width, height, x, y)
+:
+--}}}
+--{{{  PROC canvas.get.pixels
+--* Read a rectangle of a canvas.
+-- @param canvas The canvas
+-- @param x, y The top left corner of the rectangle
+-- @param pixels The pixels, [@code #AARRGGBB]: the rectangle has the size
+--   of this array.  [@code AA] is the opacity, #FF for a pixel that was
+--   drawn solid and zero, with the rest, for one that nothing was drawn
+--   on (and for what lies outside the canvas).
+PROC canvas.get.pixels (VAL DOM.NODE canvas, VAL INT x, y, [][]INT pixels)
+  C.canvas.get (canvas, x, y, pixels)
+:
+--}}}
+--{{{  PROC canvas.get.pixel
+--* Read one pixel of a canvas.
+-- @param canvas The canvas
+-- @param x, y The pixel
+-- @param colour Its colour, [@code #AARRGGBB] (see [@ref canvas.get.pixels])
+PROC canvas.get.pixel (VAL DOM.NODE canvas, VAL INT x, y, RESULT INT colour)
+  [1][1]INT pixel:
+  SEQ
+    pixel[0][0] := 0
+    C.canvas.get (canvas, x, y, pixel)
+    colour := pixel[0][0]
+:
+--}}}
+--}}}
+--{{{  a canvas for several processes
+--{{{  PROC canvas.server
+--* Draw what is asked for on a channel.
+-- The server owns the colours, the line width and the font of its canvas,
+-- so whoever sends a sequence of commands without another process sending
+-- in between gets what the sequence says.  Processes share the channel
+-- for that (a [@code SHARED] channel end and [@code CLAIM]), or a process
+-- of the program merges their channels.
+-- @param canvas The canvas
+-- @param in The commands; [@code draw.quit] ends the server
+PROC canvas.server (VAL DOM.NODE canvas, CHAN CANVAS.COMMAND in?)
+  INITIAL BOOL running IS TRUE:
+  WHILE running
+    [CANVAS.MAX.TEXT]BYTE text:
+    INT a, b, c, d, length:
+    REAL32 r:
+    in ? CASE
+      draw.fill.colour; a
+        C.canvas.colour (canvas, 0, a, 255)
+      draw.stroke.colour; a
+        C.canvas.colour (canvas, 1, a, 255)
+      draw.line.width; r
+        C.canvas.line.width (canvas, r)
+      draw.font; length::text
+        C.canvas.font (canvas, [text FOR length])
+      draw.clear
+        canvas.clear (canvas)
+      draw.fill.rect; a; b; c; d
+        C.canvas.rect (canvas, 0, a, b, c, d)
+      draw.stroke.rect; a; b; c; d
+        C.canvas.rect (canvas, 1, a, b, c, d)
+      draw.stroke.line; a; b; c; d
+        C.canvas.line (canvas, a, b, c, d)
+      draw.fill.circle; a; b; c
+        canvas.fill.circle (canvas, a, b, c)
+      draw.stroke.circle; a; b; c
+        canvas.stroke.circle (canvas, a, b, c)
+      draw.fill.text; a; b; length::text
+        C.canvas.text (canvas, 0, [text FOR length], a, b, c)
+      draw.quit
+        running := FALSE
+:
+--}}}
+--}}}

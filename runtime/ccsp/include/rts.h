@@ -66,7 +66,10 @@
 		#include <sys/timers.h>
 	#endif
 
-	#include <signal.h>
+	#if !defined(TARGET_CPU_WASM32)
+		/* WebAssembly has no signals */
+		#include <signal.h>
+	#endif
 
 	#if defined(HAVE_ERRNO_H)
 		#include <errno.h>
@@ -124,6 +127,11 @@ int ccsp_calibrate_timers (void);
 
 /*{{{ userproc.c */
 void ccsp_kernel_exit (int exit_status, word iptr);
+#if defined(TARGET_CPU_WASM32)
+/* there it really does not return: the kernel functions that end in it
+ * return a value, and would otherwise have to invent one */
+void ccsp_kernel_exit (int exit_status, word iptr) __attribute__ ((noreturn));
+#endif
 void ccsp_bad_exit (void);
 void ccsp_dead (int erfl);
 void ccsp_dead_quiet (int erfl);

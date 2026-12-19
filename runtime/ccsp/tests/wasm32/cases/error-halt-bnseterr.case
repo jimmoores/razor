@@ -1,0 +1,7 @@
+# error-halt-bnseterr (error.c)
+args: error-halt-bnseterr
+status: 1
+stdout:
+| 8: an error without details or address
+stderr:
+| KRoC: application error, stopped. (BNSeterr)

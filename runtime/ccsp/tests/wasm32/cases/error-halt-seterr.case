@@ -1,0 +1,8 @@
+# error-halt-seterr (error.c)
+args: error-halt-seterr
+status: 1
+stdout:
+| 4: an error set by the program
+stderr:
+| KRoC: error in PROC "main" in file "second.occ" line 11
+| KRoC: application error, stopped. (Seterr)

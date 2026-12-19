@@ -1,0 +1,109 @@
+--
+--	oldnames.occ -- a raster display under the names of the miniraster module
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+
+--** A raster display under its older names.
+--
+-- [@code miniraster] is the module that programs included before there
+-- was [@code raster.display], and its four names are kept for them.  This
+-- program uses them all: first a display that needs no event handling
+-- ([@code miniraster.simple]), filled with [@code clear.raster], which
+-- lasts until its close box is clicked; then a display with events
+-- ([@code miniraster]), which the program shuts down
+-- ([@code miniraster.shutdown]) when a key is pressed in it.
+
+#INCLUDE "course.module"
+#INCLUDE "miniraster.module"
+
+--{{{  PROC fill
+--* Fill every raster that comes by with one colour, until the ring ends.
+PROC fill (VAL INT colour, CHAN RASTER in?, out!)
+  RASTER r:
+  SEQ
+    in ? r
+    WHILE (SIZE r) <> 0
+      SEQ
+        clear.raster (r, colour)
+        out ! r
+        in ? r
+    -- the raster that ends the ring goes on round it
+    out ! r
+:
+--}}}
+--{{{  PROC fill.until.told
+--* Fill every raster that comes by with one colour; shut the ring down when told to.
+PROC fill.until.told (VAL INT colour, CHAN RASTER in?, out!, CHAN BOOL stop?)
+  RASTER r:
+  INITIAL BOOL running IS TRUE:
+  SEQ
+    in ? r
+    WHILE running
+      SEQ
+        clear.raster (r, colour)
+        out ! r
+        in ? r
+        PRI ALT
+          BOOL any:
+          stop ? any
+            running := FALSE
+          SKIP
+            SKIP
+    miniraster.shutdown (in?, out!)
+:
+--}}}
+--{{{  PROC first.key
+--* Tell the painter to stop at the first key, and say which key it was.
+PROC first.key (CHAN RASTER.EVENT events?, CHAN BOOL stop!, CHAN BYTE out!)
+  INITIAL BOOL running IS TRUE:
+  INITIAL BOOL stopping IS FALSE:
+  WHILE running
+    RASTER.EVENT ev:
+    SEQ
+      events ? ev
+      IF
+        ev[type] = RASTER.ET.SHUTDOWN
+          running := FALSE
+        (ev[type] = RASTER.ET.KEYDOWN) AND (NOT stopping)
+          SEQ
+            out.string ("oldnames: the key ", 0, out!)
+            out.int (ev[id], 0, out!)
+            out.string ("*n", 0, out!)
+            stop ! TRUE
+            stopping := TRUE
+        TRUE
+          SKIP
+:
+--}}}
+
+PROC oldnames (CHAN BYTE kyb?, scr!, err!)
+  SEQ
+    out.string ("oldnames: a display without events; its close box ends it*n", 0, scr!)
+    CHAN RASTER to.display, from.display:
+    PAR
+      miniraster.simple ("The first", 48, 32, 2, to.display?, from.display!)
+      fill (#3366CC, from.display?, to.display!)
+    out.string ("oldnames: a display with events; a key ends it*n", 0, scr!)
+    CHAN RASTER to.display, from.display:
+    CHAN RASTER.EVENT events:
+    CHAN BOOL stop:
+    PAR
+      miniraster ("The second", 48, 32, 1, to.display?, from.display!, events!)
+      fill.until.told (#CC6633, from.display?, to.display!, stop?)
+      first.key (events?, stop!, scr!)
+    out.string ("oldnames: done*n", 0, scr!)
+:

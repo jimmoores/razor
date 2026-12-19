@@ -1,0 +1,13 @@
+# par (par.c)
+args: par
+status: 0
+stdout:
+| worker 0: starts
+| worker 1: starts
+| worker 2: starts
+| worker 3: starts
+| worker 0: ends
+| worker 1: ends
+| worker 2: ends
+| worker 3: ends
+| main: all four have ended

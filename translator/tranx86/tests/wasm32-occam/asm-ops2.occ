@@ -1,0 +1,124 @@
+--
+--	asm-ops2.occ -- instructions that only ASM can put into 32-bit code
+--	and that the i386 back end does not translate (it warns and writes
+--	nothing): XWORD (sign extension of a part of a word) and FPCHS
+--	(change of sign); and the pair STOPP / RUNP: a process stops itself
+--	and another one puts it back on the run queue.  The last part
+--	assumes that a process runs until it gives the processor away,
+--	which holds where there is one thread of control.
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+#INCLUDE "course.module"
+
+PROC xword (VAL INT x, sign, INT r)
+  ASM
+    LD x
+    LD sign
+    XWORD
+    ST r
+:
+
+PROC fpchs (VAL REAL64 x, REAL64 r)
+  ASM
+    LD ADDRESSOF x
+    FPLDNLDB
+    FPCHS
+    LD ADDRESSOF r
+    FPSTNLDB
+:
+
+PROC fpchs32 (VAL REAL32 x, REAL32 r)
+  ASM
+    LD ADDRESSOF x
+    FPLDNLSN
+    FPCHS
+    LD ADDRESSOF r
+    FPSTNLSN
+:
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  INT r:
+  REAL64 d:
+  REAL32 s:
+  SEQ
+    --{{{  XWORD
+    VAL []INT xs IS [0, 1, #7F, #80, #FF, #7FFF, #8000, #FFFF]:
+    SEQ i = 0 FOR SIZE xs
+      SEQ
+        IF
+          xs[i] < #100
+            SEQ
+              xword (xs[i], #80, r)
+              out.string ("XWORD byte ", 0, scr!)
+              out.int (r, 0, scr!)
+              scr ! '*n'
+          TRUE
+            SKIP
+        xword (xs[i], #8000, r)
+        out.string ("XWORD 16 ", 0, scr!)
+        out.int (r, 0, scr!)
+        scr ! '*n'
+    --}}}
+    --{{{  FPCHS
+    fpchs (1.5 (REAL64), d)
+    VAL [2]INT w RETYPES d:
+    SEQ
+      out.string ("FPCHS 1.5 = ", 0, scr!)
+      out.hex (w[1], 0, scr!)
+      out.hex (w[0], 0, scr!)
+      scr ! '*n'
+    fpchs (0.0 (REAL64), d)
+    VAL [2]INT w RETYPES d:
+    SEQ
+      out.string ("FPCHS 0.0 = ", 0, scr!)
+      out.hex (w[1], 0, scr!)
+      out.hex (w[0], 0, scr!)
+      scr ! '*n'
+    fpchs32 (-2.25 (REAL32), s)
+    VAL INT w RETYPES s:
+    SEQ
+      out.string ("FPCHS -2.25 = ", 0, scr!)
+      out.hex (w, 0, scr!)
+      scr ! '*n'
+    --}}}
+    --{{{  STOPP, RUNP
+    CHAN INT c, d:
+    PAR
+      INT me:
+      SEQ
+        ASM
+          LDLP 0
+          ST me
+        c ! me
+        --  the other process is ready now and runs when this one stops
+        ASM
+          STOPP
+        d ! 42
+      INT w, v:
+      SEQ
+        c ? w
+        RESCHEDULE ()
+        out.string ("the other process has stopped*n", 0, scr!)
+        ASM
+          LD w
+          RUNP
+        d ? v
+        out.string ("and runs again: ", 0, scr!)
+        out.int (v, 0, scr!)
+        scr ! '*n'
+    --}}}
+:

@@ -1,0 +1,25 @@
+=== input a
+--- stdout
+--- stderr
+KRoC: application error, stopped. (BSeterr)
+--- status 1
+=== input b
+--- stdout
+--- stderr
+KRoC: application error, stopped. (BSeterr)
+--- status 1
+=== input c
+--- stdout
+--- stderr
+KRoC: application error, stopped. (BSeterr)
+--- status 1
+=== input d
+--- stdout
+--- stderr
+KRoC: application error, stopped. (BSeterr)
+--- status 1
+=== input e
+--- stdout
+--- stderr
+KRoC: application error, stopped. (BSeterr)
+--- status 1

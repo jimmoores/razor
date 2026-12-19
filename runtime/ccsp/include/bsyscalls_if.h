@@ -26,6 +26,14 @@ extern int bsyscall_kill (word *);
 extern void bsyscalls_destroy_clones (void);
 extern void bsyscalls_adjust_pending (int);
 extern int bsyscalls_pending (void);
+#if defined(TARGET_CPU_WASM32)
+/* kernel/bsyscalls_wasm32.c: the events the host has signalled and the
+ * scheduler has not yet delivered to the parked calls */
+extern unsigned int bsyscalls_events;
+extern void bsyscalls_deliver_events (void);
+/* kernel/sched.c: the function of a call has returned */
+extern void ccsp_wasm_bcall_returned (void);
+#endif
 
 #endif	/* !__BSYSCALLS_IF_H */
 

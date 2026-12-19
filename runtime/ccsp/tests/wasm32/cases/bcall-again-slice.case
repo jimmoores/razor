@@ -1,0 +1,8 @@
+# bcall-again-slice (bcall.c)
+args: bcall-again-slice
+status: 0
+stdout:
+| main: B.again.for (20000, calls)
+| main: the function has been called for 20000 microseconds: yes
+| main: the host has had the processor back meanwhile: yes
+| host: has not been asked to wait: yes

@@ -1,0 +1,21 @@
+--- stdout
+XWORD byte 0
+XWORD 16 0
+XWORD byte 1
+XWORD 16 1
+XWORD byte 127
+XWORD 16 127
+XWORD byte -128
+XWORD 16 128
+XWORD byte -1
+XWORD 16 255
+XWORD 16 32767
+XWORD 16 -32768
+XWORD 16 -1
+FPCHS 1.5 = #BFF80000#00000000
+FPCHS 0.0 = #80000000#00000000
+FPCHS -2.25 = #40100000
+the other process has stopped
+and runs again: 42
+--- stderr
+--- status 0

@@ -1,0 +1,425 @@
+--
+--	edges.occ -- what the instructions do at the edges of their
+--	definitions: not-a-number values in comparisons and conversions,
+--	REAL to INT64 and back, long shifts, LONGDIV, FRACMUL, NORMALISE and
+--	the remainder of REALs.  The first character of standard input
+--	chooses the group; everything is computed from values the compiler
+--	cannot know.  Group a holds what raises no error anywhere; each of
+--	the others is one operation that may.
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+#INCLUDE "course.module"
+
+PROC show (VAL []BYTE s, VAL INT v, CHAN BYTE out!)
+  SEQ
+    out.string (s, 0, out!)
+    out ! ' '
+    out.hex (v, 0, out!)
+    out ! '*n'
+:
+
+PROC show.b (VAL []BYTE s, VAL BOOL b, CHAN BYTE out!)
+  SEQ
+    out.string (s, 0, out!)
+    IF
+      b
+        out.string (" TRUE*n", 0, out!)
+      TRUE
+        out.string (" FALSE*n", 0, out!)
+:
+
+PROC show.64 (VAL []BYTE s, VAL INT64 v, CHAN BYTE out!)
+  VAL [2]INT w RETYPES v:
+  SEQ
+    out.string (s, 0, out!)
+    out ! ' '
+    out.hex (w[1], 0, out!)
+    out.hex (w[0], 0, out!)
+    out ! '*n'
+:
+
+PROC show.r64 (VAL []BYTE s, VAL REAL64 v, CHAN BYTE out!)
+  VAL [2]INT w RETYPES v:
+  SEQ
+    out.string (s, 0, out!)
+    out ! ' '
+    out.hex (w[1], 0, out!)
+    out.hex (w[0], 0, out!)
+    out ! '*n'
+:
+
+PROC show.r32 (VAL []BYTE s, VAL REAL32 v, CHAN BYTE out!)
+  VAL INT w RETYPES v:
+  SEQ
+    out.string (s, 0, out!)
+    out ! ' '
+    out.hex (w, 0, out!)
+    out ! '*n'
+:
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  BYTE ch:
+  INT one, zero:
+  REAL64 rone:
+  SEQ
+    kyb ? ch
+    one := 1
+    IF
+      ch = 'Z'
+        one := 2
+      TRUE
+        SKIP
+    zero := one - 1
+    rone := REAL64 ROUND one
+    out.string ("group ", 0, scr!)
+    scr ! ch
+    scr ! '*n'
+    CASE ch
+      'a'
+        SEQ
+          --{{{  REAL64 to INT64
+          VAL []REAL64 vs IS [-1.5 (REAL64), -0.5 (REAL64), 0.5 (REAL64), 1.5 (REAL64), 2.5 (REAL64),
+                              2147483648.5 (REAL64), -2147483649.5 (REAL64), 4294967297.0 (REAL64),
+                              -4294967297.0 (REAL64), 1.0E+18 (REAL64), -1.0E+18 (REAL64), 9.0E+18 (REAL64)]:
+          SEQ i = 0 FOR SIZE vs
+            REAL64 v:
+            INT64 l:
+            SEQ
+              v := vs[i] * rone
+              l := INT64 ROUND v
+              show.64 ("INT64 ROUND", l, scr!)
+              l := INT64 TRUNC v
+              show.64 ("INT64 TRUNC", l, scr!)
+          --}}}
+      'n'
+        SEQ
+          --{{{  REAL32 to INT64
+          VAL []REAL32 vs IS [-1.5 (REAL32), 2.5 (REAL32), 3.0E+9 (REAL32), -3.0E+9 (REAL32), 1.0E+18 (REAL32)]:
+          SEQ i = 0 FOR SIZE vs
+            REAL32 v:
+            INT64 l:
+            SEQ
+              v := vs[i] * (REAL32 ROUND one)
+              l := INT64 ROUND v
+              show.64 ("INT64 ROUND (REAL32)", l, scr!)
+              l := INT64 TRUNC v
+              show.64 ("INT64 TRUNC (REAL32)", l, scr!)
+          --}}}
+      'o'
+        SEQ
+          --{{{  INT64 to REAL
+          VAL []INT64 ls IS [1 (INT64), -1 (INT64), #7FFFFFFFFFFFFFFF (INT64), #8000000000000000 (INT64),
+                             #0020000000000001 (INT64), #0000000100000001 (INT64), 16777217 (INT64),
+                             -16777217 (INT64), #7FFFFFFFFFFFFC00 (INT64)]:
+          SEQ i = 0 FOR SIZE ls
+            INT64 l:
+            SEQ
+              l := ls[i] + (INT64 zero)
+              show.r64 ("REAL64 ROUND", REAL64 ROUND l, scr!)
+              show.r64 ("REAL64 TRUNC", REAL64 TRUNC l, scr!)
+              show.r32 ("REAL32 ROUND", REAL32 ROUND l, scr!)
+              show.r32 ("REAL32 TRUNC", REAL32 TRUNC l, scr!)
+          --}}}
+      'p'
+        SEQ
+          --{{{  INT to REAL32, REAL64 to REAL32
+          VAL []INT ns IS [16777217, -16777217, 2147483647, 33554433, 33554435]:
+          SEQ i = 0 FOR SIZE ns
+            INT n:
+            SEQ
+              n := ns[i] + zero
+              show.r32 ("REAL32 ROUND (INT)", REAL32 ROUND n, scr!)
+              show.r32 ("REAL32 TRUNC (INT)", REAL32 TRUNC n, scr!)
+          VAL []REAL64 vs IS [1.0000000596046448 (REAL64), 1.0000001788139343 (REAL64), -1.0000000596046448 (REAL64),
+                              0.1 (REAL64), 1.0E-40 (REAL64)]:
+          SEQ i = 0 FOR SIZE vs
+            REAL64 v:
+            SEQ
+              v := vs[i] * rone
+              show.r32 ("REAL32 ROUND (REAL64)", REAL32 ROUND v, scr!)
+              show.r32 ("REAL32 TRUNC (REAL64)", REAL32 TRUNC v, scr!)
+          --}}}
+      'q'
+        SEQ
+          --{{{  shifts
+          INT64 l:
+          SEQ
+            l := #0123456789ABCDEF (INT64)
+            VAL []INT ns IS [0, 1, 31, 32, 33, 63, 64]:
+            SEQ i = 0 FOR SIZE ns
+              INT n:
+              SEQ
+                n := ns[i] + zero
+                show.64 ("INT64 <<", (l + (INT64 zero)) << n, scr!)
+                show.64 ("INT64 >>", (l + (INT64 zero)) >> n, scr!)
+            l := #FEDCBA9876543210 (INT64)
+            show.64 ("INT64 >> 4 (negative)", (l + (INT64 zero)) >> (4 + zero), scr!)
+          VAL []INT ns IS [0, 1, 31, 32]:
+          SEQ i = 0 FOR SIZE ns
+            INT n:
+            SEQ
+              n := ns[i] + zero
+              show ("#87654321 <<", (#87654321 + zero) << n, scr!)
+              show ("#87654321 >>", (#87654321 + zero) >> n, scr!)
+          VAL []INT ns IS [0, 1, 31, 32, 33, 63, 64]:
+          SEQ i = 0 FOR SIZE ns
+            INT n, hi, lo:
+            SEQ
+              n := ns[i] + zero
+              hi, lo := SHIFTLEFT (#12345678 + zero, #9ABCDEF0 + zero, n)
+              show ("SHIFTLEFT hi", hi, scr!)
+              show ("SHIFTLEFT lo", lo, scr!)
+              hi, lo := SHIFTRIGHT (#12345678 + zero, #9ABCDEF0 + zero, n)
+              show ("SHIFTRIGHT hi", hi, scr!)
+              show ("SHIFTRIGHT lo", lo, scr!)
+          --}}}
+      'r'
+        SEQ
+          --{{{  LONGDIV, LONGPROD, LONGSUM, LONGDIFF, FRACMUL, NORMALISE
+          INT q, r, hi, lo, places, c:
+          SEQ
+            q, r := LONGDIV (one, zero, 7 + zero)
+            show ("LONGDIV q", q, scr!)
+            show ("LONGDIV r", r, scr!)
+            hi, lo := LONGPROD (#FFFFFFFF + zero, #FFFFFFFF + zero, #FFFFFFFF + zero)
+            show ("LONGPROD hi", hi, scr!)
+            show ("LONGPROD lo", lo, scr!)
+            c, lo := LONGSUM (#FFFFFFFF + zero, one, one)
+            show ("LONGSUM carry", c, scr!)
+            show ("LONGSUM lo", lo, scr!)
+            c, lo := LONGDIFF (zero, one, one)
+            show ("LONGDIFF borrow", c, scr!)
+            show ("LONGDIFF lo", lo, scr!)
+            q := FRACMUL (#40000000 + zero, #40000000 + zero)
+            show ("FRACMUL 1/2 1/2", q, scr!)
+            q := FRACMUL (#7FFFFFFF + zero, #7FFFFFFF + zero)
+            show ("FRACMUL max max", q, scr!)
+            q := FRACMUL (#12345678 + zero, #87654321 + zero)
+            show ("FRACMUL mixed", q, scr!)
+            q := FRACMUL (one, one)
+            show ("FRACMUL 1 1", q, scr!)
+            q := FRACMUL (#00010000 + zero, #00008000 + zero)
+            show ("FRACMUL half-way", q, scr!)
+            q := FRACMUL (#00010000 + zero, #00018000 + zero)
+            show ("FRACMUL half-way odd", q, scr!)
+            places, hi, lo := NORMALISE (zero, one)
+            show ("NORMALISE (0, 1) places", places, scr!)
+            show ("NORMALISE hi", hi, scr!)
+            show ("NORMALISE lo", lo, scr!)
+            places, hi, lo := NORMALISE (zero, zero)
+            show ("NORMALISE (0, 0) places", places, scr!)
+            show ("NORMALISE hi", hi, scr!)
+            show ("NORMALISE lo", lo, scr!)
+            places, hi, lo := NORMALISE (#00012345 + zero, #6789ABCD + zero)
+            show ("NORMALISE places", places, scr!)
+            show ("NORMALISE hi", hi, scr!)
+            show ("NORMALISE lo", lo, scr!)
+          --}}}
+      's'
+        SEQ
+          --{{{  remainder of REALs
+          VAL [][2]REAL64 ps IS [[5.5 (REAL64), 2.0 (REAL64)], [-5.5 (REAL64), 2.0 (REAL64)], [7.0 (REAL64), 2.0 (REAL64)],
+                                 [5.0 (REAL64), 2.0 (REAL64)], [1.0E+10 (REAL64), 3.0 (REAL64)], [5.5 (REAL64), -2.0 (REAL64)],
+                                 [0.3 (REAL64), 0.1 (REAL64)], [1.0E+300 (REAL64), 7.0 (REAL64)], [3.0 (REAL64), 2.0 (REAL64)]]:
+          SEQ i = 0 FOR SIZE ps
+            REAL64 a, b:
+            SEQ
+              a := ps[i][0] * rone
+              b := ps[i][1] * rone
+              show.r64 ("REAL64 \", a \ b, scr!)
+          VAL [][2]REAL32 ps IS [[5.5 (REAL32), 2.0 (REAL32)], [-5.5 (REAL32), 2.0 (REAL32)], [7.0 (REAL32), 2.0 (REAL32)],
+                                 [1.0E+10 (REAL32), 3.0 (REAL32)], [0.3 (REAL32), 0.1 (REAL32)], [1.0E+30 (REAL32), 7.0 (REAL32)]]:
+          SEQ i = 0 FOR SIZE ps
+            REAL32 a, b:
+            SEQ
+              a := ps[i][0] * (REAL32 ROUND one)
+              b := ps[i][1] * (REAL32 ROUND one)
+              show.r32 ("REAL32 \", a \ b, scr!)
+          --}}}
+      't'
+        SEQ
+          --{{{  REAL arithmetic in the last place
+          REAL32 x, y:
+          REAL64 d, e:
+          SEQ
+            x := 0.1 (REAL32) * (REAL32 ROUND one)
+            y := 3.0 (REAL32) * (REAL32 ROUND one)
+            show.r32 ("0.1 times 3.0 (REAL32)", x * y, scr!)
+            show.r32 ("0.1 / 3.0 (REAL32)", x / y, scr!)
+            show.r32 ("(0.1 times 3.0) + 0.1 (REAL32)", (x * y) + x, scr!)
+            show.r32 ("((0.1 times 3.0) / 0.1) - 3.0 (REAL32)", ((x * y) / x) - y, scr!)
+            show.r32 ("SQRT (0.1) (REAL32)", SQRT (x), scr!)
+            d := 0.1 (REAL64) * rone
+            e := 3.0 (REAL64) * rone
+            show.r64 ("0.1 times 3.0 (REAL64)", d * e, scr!)
+            show.r64 ("0.1 / 3.0 (REAL64)", d / e, scr!)
+            show.r64 ("((0.1 times 3.0) / 0.1) - 3.0 (REAL64)", ((d * e) / d) - e, scr!)
+            show.r64 ("DSQRT (0.1)", DSQRT (d), scr!)
+            show.r64 ("REAL64 ROUND (0.1 (REAL32) times 3.0)", REAL64 ROUND (x * y), scr!)
+            show.r32 ("REAL32 ROUND (0.1 (REAL64) times 3.0)", REAL32 ROUND (d * e), scr!)
+          --}}}
+      'b'
+        --{{{  a not-a-number in comparisons and tests
+        INT b32:
+        SEQ
+          b32 := #7FC00000 + zero
+          REAL32 nan RETYPES b32:
+          REAL32 x:
+          SEQ
+            x := REAL32 ROUND one
+            show.b ("ISNAN (nan)", ISNAN (nan), scr!)
+            show.b ("NOTFINITE (nan)", NOTFINITE (nan), scr!)
+            show.b ("ORDERED (nan, 1.0)", ORDERED (nan, x), scr!)
+            show.b ("ORDERED (1.0, 1.0)", ORDERED (x, x), scr!)
+            x := x + x
+            show.r32 ("1.0 + 1.0 after the tests", x, scr!)
+            show.b ("nan > 2.0", nan > x, scr!)
+            show.b ("nan < 2.0", nan < x, scr!)
+            show.b ("nan = 2.0", nan = x, scr!)
+            show.b ("nan <> 2.0", nan <> x, scr!)
+            show.b ("2.0 > nan", x > nan, scr!)
+            show.b ("nan >= 2.0", nan >= x, scr!)
+            show.b ("nan <= 2.0", nan <= x, scr!)
+            x := x + x
+            show.r32 ("2.0 + 2.0 after the comparisons", x, scr!)
+        --}}}
+      'c'
+        --{{{  a signalling not-a-number made longer
+        INT b32:
+        SEQ
+          b32 := #7FA00001 + zero
+          REAL32 s RETYPES b32:
+          REAL64 d:
+          SEQ
+            d := REAL64 ROUND s
+            show.r64 ("REAL64 ROUND of #7FA00001", d, scr!)
+        --}}}
+      'd'
+        --{{{  a quiet not-a-number made longer and shorter
+        INT b32:
+        SEQ
+          b32 := #7FC12345 + zero
+          REAL32 s RETYPES b32:
+          REAL64 d:
+          REAL32 t:
+          SEQ
+            d := REAL64 ROUND s
+            show.r64 ("REAL64 ROUND of #7FC12345", d, scr!)
+            t := REAL32 ROUND d
+            show.r32 ("and REAL32 ROUND of that", t, scr!)
+        --}}}
+      'e'
+        --{{{  INT64 shifted by 65
+        INT64 l:
+        SEQ
+          l := #0123456789ABCDEF (INT64)
+          show.64 ("INT64 << 65", (l + (INT64 zero)) << (65 + zero), scr!)
+        --}}}
+      'f'
+        --{{{  LONGDIV whose quotient does not fit
+        INT q, r:
+        SEQ
+          q, r := LONGDIV (7 + zero, zero, 7 + zero)
+          show ("LONGDIV q", q, scr!)
+          show ("LONGDIV r", r, scr!)
+        --}}}
+      'g'
+        --{{{  FRACMUL of -1 by -1
+        INT q:
+        SEQ
+          q := FRACMUL (one << (31 + zero), one << (31 + zero))
+          show ("FRACMUL (MOSTNEG, MOSTNEG)", q, scr!)
+        --}}}
+      'h'
+        --{{{  SHIFTLEFT by 65 and by 100
+        INT hi, lo:
+        SEQ
+          hi, lo := SHIFTLEFT (#12345678 + zero, #9ABCDEF0 + zero, 65 + zero)
+          show ("SHIFTLEFT 65 hi", hi, scr!)
+          show ("SHIFTLEFT 65 lo", lo, scr!)
+          hi, lo := SHIFTRIGHT (#12345678 + zero, #9ABCDEF0 + zero, 100 + zero)
+          show ("SHIFTRIGHT 100 hi", hi, scr!)
+          show ("SHIFTRIGHT 100 lo", lo, scr!)
+        --}}}
+      'i'
+        --{{{  INT64 ROUND and INT ROUND of a not-a-number
+        INT b32, n:
+        SEQ
+          b32 := #7FC00000 + zero
+          REAL32 nan RETYPES b32:
+          INT64 l:
+          SEQ
+            n := INT ROUND nan
+            show ("INT ROUND nan", n, scr!)
+            l := INT64 ROUND nan
+            show.64 ("INT64 ROUND nan", l, scr!)
+        --}}}
+      'j'
+        --{{{  arithmetic with a not-a-number
+        INT b32:
+        SEQ
+          b32 := #7FC12345 + zero
+          REAL32 nan RETYPES b32:
+          REAL32 x:
+          SEQ
+            x := nan + (REAL32 ROUND one)
+            show.r32 ("#7FC12345 + 1.0", x, scr!)
+        --}}}
+      'k'
+        --{{{  LONGDIV by zero
+        INT q, r:
+        SEQ
+          q, r := LONGDIV (zero, one, zero)
+          show ("LONGDIV by 0 q", q, scr!)
+        --}}}
+      'l'
+        --{{{  INT64 division: most negative by -1, and by zero
+        INT64 l, m:
+        SEQ
+          l := #8000000000000000 (INT64) + (INT64 zero)
+          m := (INT64 zero) - (INT64 one)
+          show.64 ("MOSTNEG INT64 / -1", l / m, scr!)
+        --}}}
+      'm'
+        --{{{  INT64 remainder: most negative by -1
+        INT64 l, m:
+        SEQ
+          l := #8000000000000000 (INT64) + (INT64 zero)
+          m := (INT64 zero) - (INT64 one)
+          show.64 ("MOSTNEG INT64 \ -1", l \ m, scr!)
+        --}}}
+      'A'
+        --{{{  LONGDIV by a divisor above MOSTPOS INT
+        INT q, r:
+        SEQ
+          q, r := LONGDIV (#7FFFFFFF + zero, #FFFFFFFF + zero, (one << (31 + zero)) + zero)
+          show ("LONGDIV q", q, scr!)
+          show ("LONGDIV r", r, scr!)
+          scr ! '*n'
+        --}}}
+      'B'
+        --{{{  LONGDIV with the top bit of the dividend set
+        INT q, r:
+        SEQ
+          q, r := LONGDIV (3 + zero, #80000005 + zero, 7 + zero)
+          show ("LONGDIV q", q, scr!)
+          show ("LONGDIV r", r, scr!)
+          scr ! '*n'
+        --}}}
+      ELSE
+        SKIP
+:

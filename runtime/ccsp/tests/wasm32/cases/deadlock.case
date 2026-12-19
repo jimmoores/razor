@@ -1,0 +1,8 @@
+# deadlock (sched.c)
+args: deadlock
+status: 2
+stdout:
+| main: c ? x, and nobody sends
+stderr:
+|
+| KRoC: program deadlocked (no processes to run)

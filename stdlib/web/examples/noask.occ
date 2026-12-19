@@ -1,0 +1,45 @@
+--
+--	noask.occ -- a program that uses the page without asking whether there is one
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+
+--** A program that does not ask.
+--
+-- Every other program here calls [@code dom.available] before it uses the
+-- page, and says so and ends where there is none.  This one shows what
+-- becomes of a program that does not: in a page it is an ordinary
+-- program; from the command line the host ends it at its first operation
+-- on the page, with a message that names what is missing and the exit
+-- status 1.
+--
+-- A program that is ended like that, or by any other error, is ended at
+-- once: the screen process may still hold the line that was written
+-- last.  The [@code FLUSH] here makes sure that it does not.
+
+#INCLUDE "course.module"
+#INCLUDE "dom.module"
+
+PROC noask (CHAN BYTE kyb?, scr!, err!)
+  DOM.NODE line:
+  SEQ
+    out.string ("noask: about to use the page*n", 0, scr!)
+    scr ! FLUSH
+    dom.add (DOM.STAGE, "p", "This program did not ask whether there is a page.", line)
+    dom.set.attribute (line, "id", "line")
+    dom.release (line)
+    out.string ("noask: done*n", 0, scr!)
+:

@@ -1,0 +1,22 @@
+# error-stop (error.c)
+args: error-stop
+status: 0
+stdout:
+| 1: an overflow
+| 2: a division by zero
+| 3: a floating-point error
+| 4: an error set by the program
+| 5: a range error
+| 6: a range error without details
+| 7: an error without details
+| 8: an error without details or address
+| 9: a kernel call that does not exist
+| 10: a kernel call that this kernel is built without
+| main: 10 processes have been stopped by their errors; this one ends the program
+stderr:
+| KRoC: overflow error during multiply operation in PROC "worker" in file "second.occ" line 42
+| KRoC: divide-by-zero error in PROC "main" in file "first.occ" line 7
+| KRoC: floating-point error (divide by zero, inexact result) in PROC "worker" in file "first.occ" line 9
+| KRoC: error in PROC "main" in file "second.occ" line 11
+| KRoC: range error during CSUB0 operation in PROC "worker" in file "second.occ" line 13
+| KRoC: range error at address 0x0.

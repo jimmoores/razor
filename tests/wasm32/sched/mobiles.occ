@@ -1,0 +1,202 @@
+--
+--	mobiles.occ -- things that move between processes: a mobile array,
+--	the ends of a channel bundle (kept by one server, then handed to
+--	another; shared by three clients; given to FORKed processes), and a
+--	mobile process that goes on counting where it was sent.  One line
+--	for each.
+--
+#INCLUDE "course.module"
+
+CHAN TYPE LINK
+  MOBILE RECORD
+    CHAN INT req?:
+    CHAN INT resp!:
+:
+
+PROC TYPE COUNTER IS (CHAN INT out!):
+
+--{{{  PROC data (CHAN BYTE out!)
+--* An array of a thousand numbers is made by one process, moved to
+-- another, which doubles them, and moved back.
+PROC data (CHAN BYTE out!)
+  CHAN MOBILE []INT there, back:
+  INT last, size:
+  SEQ
+    PAR
+      MOBILE []INT a:
+      SEQ
+        a := MOBILE [1000]INT
+        SEQ i = 0 FOR SIZE a
+          a[i] := i
+        there ! a
+        back ? a
+        last, size := a[999], SIZE a
+      MOBILE []INT b:
+      SEQ
+        there ? b
+        SEQ i = 0 FOR SIZE b
+          b[i] := b[i] * 2
+        back ! b
+    out.string ("a mobile array, there and back: ", 0, out!)
+    out.int (size, 0, out!)
+    out.string (" elements, the last is ", 0, out!)
+    out.int (last, 0, out!)
+    out.string ("*n", 0, out!)
+:
+--}}}
+--{{{  PROC server (LINK? svr, VAL INT factor, n)
+PROC server (LINK? svr, VAL INT factor, n)
+  SEQ i = 0 FOR n
+    INT x:
+    SEQ
+      svr[req] ? x
+      svr[resp] ! x * factor
+:
+--}}}
+--{{{  PROC ends (CHAN BYTE out!)
+--* A client asks four times.  The server end answers twice in one
+-- process (times 10), is sent to another, and answers twice there
+-- (times 100).
+PROC ends (CHAN BYTE out!)
+  LINK! cli:
+  LINK? svr:
+  CHAN LINK? hand:
+  [4]INT got:
+  SEQ
+    cli, svr := MOBILE LINK
+    PAR
+      SEQ i = 0 FOR 4
+        SEQ
+          cli[req] ! i + 1
+          cli[resp] ? got[i]
+      SEQ
+        server (svr, 10, 2)
+        hand ! svr
+      LINK? mine:
+      SEQ
+        hand ? mine
+        server (mine, 100, 2)
+    out.string ("a server end that moves after two answers:", 0, out!)
+    SEQ i = 0 FOR 4
+      SEQ
+        out ! ' '
+        out.int (got[i], 0, out!)
+    out.string ("*n", 0, out!)
+:
+--}}}
+--{{{  PROC shared (CHAN BYTE out!)
+--* Three clients share the client end and claim it in turn.
+PROC shared (CHAN BYTE out!)
+  SHARED LINK! cli:
+  LINK? svr:
+  INT sum:
+  SEQ
+    cli, svr := MOBILE LINK
+    sum := 0
+    PAR
+      PAR i = 0 FOR 3
+        INT r:
+        CLAIM cli
+          SEQ
+            cli[req] ! i + 1
+            cli[resp] ? r
+      SEQ i = 0 FOR 3
+        INT x:
+        SEQ
+          svr[req] ? x
+          sum := sum + x
+          svr[resp] ! x
+    out.string ("a client end shared by three: the server was asked for ", 0, out!)
+    out.int (sum, 0, out!)
+    out.string ("*n", 0, out!)
+:
+--}}}
+--{{{  PROC worker (LINK? svr)
+PROC worker (LINK? svr)
+  INT x:
+  SEQ
+    svr[req] ? x
+    svr[resp] ! x + 1
+:
+--}}}
+--{{{  PROC forked (CHAN BYTE out!)
+--* Five processes are FORKed, each with the server end of a bundle of
+-- its own.
+PROC forked (CHAN BYTE out!)
+  INT total:
+  SEQ
+    total := 0
+    FORKING
+      SEQ i = 0 FOR 5
+        LINK! cli:
+        LINK? svr:
+        INT r:
+        SEQ
+          cli, svr := MOBILE LINK
+          FORK worker (svr)
+          cli[req] ! i * 10
+          cli[resp] ? r
+          total := total + r
+    out.string ("five forked servers, each with an end of its own: ", 0, out!)
+    out.int (total, 0, out!)
+    out.string ("*n", 0, out!)
+:
+--}}}
+--{{{  MOBILE PROC counter (CHAN INT out!)
+MOBILE PROC counter (CHAN INT out!) IMPLEMENTS COUNTER
+  INT n:
+  SEQ
+    n := 0
+    WHILE TRUE
+      SEQ
+        n := n + 1
+        out ! n
+        SUSPEND
+:
+--}}}
+--{{{  PROC process (CHAN BYTE out!)
+--* A mobile process counts twice in the process that made it, is sent
+-- to another and counts twice there.
+PROC process (CHAN BYTE out!)
+  CHAN MOBILE COUNTER move:
+  [2]INT here, there:
+  SEQ
+    PAR
+      MOBILE COUNTER p:
+      SEQ
+        p := MOBILE counter
+        SEQ i = 0 FOR 2
+          CHAN INT c:
+          PAR
+            p (c!)
+            c ? here[i]
+        move ! p
+      MOBILE COUNTER q:
+      SEQ
+        move ? q
+        SEQ i = 0 FOR 2
+          CHAN INT c:
+          PAR
+            q (c!)
+            c ? there[i]
+    out.string ("a mobile process that counts, here and where it was sent:", 0, out!)
+    SEQ i = 0 FOR 2
+      SEQ
+        out ! ' '
+        out.int (here[i], 0, out!)
+    SEQ i = 0 FOR 2
+      SEQ
+        out ! ' '
+        out.int (there[i], 0, out!)
+    out.string ("*n", 0, out!)
+:
+--}}}
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  SEQ
+    data (scr!)
+    ends (scr!)
+    shared (scr!)
+    forked (scr!)
+    process (scr!)
+:

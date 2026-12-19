@@ -1,0 +1,90 @@
+--
+--	mutual.occ -- blocking calls (B. externals) that wake each other: the
+--	two ends of a pipe in C, each of which signals the event of the other
+--	when it has made data or room, so that the transfer goes on only
+--	from one call to the other; and a call that wants to be called again
+--	until it has been called ten times.  The host signals nothing.  pipe.c
+--	has the C functions.
+--
+#INCLUDE "course.module"
+
+#PRAGMA EXTERNAL "PROC B.pipe.write (VAL INT n) = 3"
+#PRAGMA EXTERNAL "PROC B.pipe.read (VAL INT n, INT sum) = 3"
+#PRAGMA EXTERNAL "PROC B.again (VAL INT n, INT calls) = 3"
+
+--* What the bytes 0, 1, 2, ... (the count MOD 256) add up to, N of them.
+INT FUNCTION byte.sum (VAL INT n)
+  INT sum:
+  VALOF
+    SEQ
+      sum := 0
+      SEQ i = 0 FOR n
+        sum := sum + (i \ 256)
+    RESULT sum
+:
+
+--{{{  PROC transfer (VAL INT n, VAL []BYTE what, CHAN BYTE out!)
+--* N bytes through the pipe, which has room for 16.
+PROC transfer (VAL INT n, VAL []BYTE what, CHAN BYTE out!)
+  INT sum:
+  SEQ
+    PAR
+      B.pipe.write (n)
+      B.pipe.read (n, sum)
+    out.string (what, 0, out!)
+    out.int (n, 0, out!)
+    out.string (" bytes through a pipe of 16: ", 0, out!)
+    IF
+      sum = (byte.sum (n))
+        out.string ("all there*n", 0, out!)
+      TRUE
+        SEQ
+          out.string ("their sum is ", 0, out!)
+          out.int (sum, 0, out!)
+          out.string (", NOT ", 0, out!)
+          out.int (byte.sum (n), 0, out!)
+          out.string ("*n", 0, out!)
+:
+--}}}
+--{{{  PROC beside.timeout (CHAN BYTE out!)
+--* The same beside a process that waits for a timeout five seconds
+-- ahead: the scheduler has a timeout to sleep for whenever both calls
+-- are parked, and the transfer is still over long before it.
+PROC beside.timeout (CHAN BYTE out!)
+  CHAN BOOL done:
+  BOOL in.time:
+  SEQ
+    PAR
+      SEQ
+        transfer (1000, "beside a timeout: ", out!)
+        done ! TRUE
+      TIMER tim:
+      INT t:
+      SEQ
+        tim ? t
+        ALT
+          done ? in.time
+            SKIP
+          tim ? AFTER t PLUS 5000000
+            BOOL any:
+            SEQ
+              in.time := FALSE
+              done ? any
+    IF
+      in.time
+        out.string ("  and before the timeout*n", 0, out!)
+      TRUE
+        out.string ("  but NOT before the timeout*n", 0, out!)
+:
+--}}}
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  INT calls:
+  SEQ
+    transfer (1000, "", scr!)
+    beside.timeout (scr!)
+    B.again (10, calls)
+    out.string ("a call that wants to be called again has been called ", 0, scr!)
+    out.int (calls, 0, scr!)
+    out.string (" times*n", 0, scr!)
+:

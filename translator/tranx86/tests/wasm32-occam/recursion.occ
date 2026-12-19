@@ -1,0 +1,70 @@
+--
+--	recursion.occ -- recursion far deeper than any nesting of C calls could be:
+--	a recursive PROC that communicates on the way down and adds on the
+--	way up, 10, 1000 and 100000 deep, and a recursive FUNCTION-like
+--	PROC with two calls of itself (the naive Fibonacci numbers).
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+#INCLUDE "course.module"
+
+RECURSIVE PROC down (VAL INT n, CHAN INT c!, INT sum)
+  IF
+    n = 0
+      SEQ
+        c ! 0
+        sum := 0
+    TRUE
+      INT t:
+      SEQ
+        down (n - 1, c!, t)
+        sum := t + (n /\ 7)
+:
+
+RECURSIVE PROC fib (VAL INT n, INT r)
+  IF
+    n < 2
+      r := n
+    TRUE
+      INT a, b:
+      SEQ
+        fib (n - 1, a)
+        fib (n - 2, b)
+        r := a + b
+:
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  SEQ
+    VAL []INT depths IS [10, 1000, 100000]:
+    SEQ i = 0 FOR SIZE depths
+      CHAN INT c:
+      INT s, z:
+      SEQ
+        PAR
+          down (depths[i], c!, s)
+          c ? z
+        out.string ("depth ", 0, scr!)
+        out.int (depths[i], 0, scr!)
+        out.string (" sum ", 0, scr!)
+        out.int (s + z, 0, scr!)
+        scr ! '*n'
+    INT r:
+    SEQ
+      fib (24, r)
+      out.string ("fib 24 = ", 0, scr!)
+      out.int (r, 0, scr!)
+      scr ! '*n'
+:

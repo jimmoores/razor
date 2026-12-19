@@ -1,0 +1,17 @@
+--
+--	shift.occ -- a shift by more bits than a word has
+--
+#INCLUDE "say.inc"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  INT x, n:
+  SEQ
+    say ("before*n", scr!)
+    settle ()
+    x, n := 1, 30
+    SEQ j = 0 FOR 5
+      SEQ
+        x := x << n
+        n := n + 1
+    say ("after*n", scr!)
+:

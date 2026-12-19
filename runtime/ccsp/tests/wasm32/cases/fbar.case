@@ -1,0 +1,19 @@
+# fbar (mobile.c)
+args: fbar
+status: 0
+stdout:
+| P1: SYNC
+| P2: SYNC
+| P3: SYNC
+| P3: past the barrier
+| P3: resigns
+| P1: past the barrier
+| P1: SYNC
+| P2: past the barrier
+| P2: SYNC
+| P2: past the barrier again
+| P1: past the barrier again
+| P1: SYNC
+| P2: resigns
+| P1: past the barrier a third time
+| main: all three have ended

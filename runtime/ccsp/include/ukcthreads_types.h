@@ -22,7 +22,10 @@
 #ifndef UKCTHREADS_TYPES_H
 #define UKCTHREADS_TYPES_H
 
-#if defined(TARGET_CPU_AARCH64) || defined(TARGET_CPU_X64) || defined(__aarch64__) || defined(__x86_64__)
+/* A word of a WebAssembly (wasm32) target is 32 bits whichever compiler reads
+ * this: tools that run on the build machine are compiled against the
+ * headers of the target's run-time system. */
+#if (defined(TARGET_CPU_AARCH64) || defined(TARGET_CPU_X64) || defined(__aarch64__) || defined(__x86_64__)) && !defined(TARGET_CPU_WASM32)
 typedef unsigned long 	word;
 #else
 typedef unsigned int 	word;

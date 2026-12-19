@@ -1,0 +1,69 @@
+--
+--	second-names-lib.occ -- a library module of second names, for
+--	second-names-use.occ
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+#INCLUDE "course.module"
+
+PROC base (VAL INT n, CHAN BYTE out!)
+  SEQ
+    out.int (n, 0, out!)
+    out ! '*n'
+:
+
+--  a second name of a second name of the course library (out.number is one of out.int)
+PROC num (VAL INT n, w, CHAN BYTE out!)
+  out.number (n, w, out!)
+:
+
+--  and a second name of that
+PROC num.again (VAL INT n, w, CHAN BYTE out!)
+  num (n, w, out!)
+:
+
+PROC base.again (VAL INT n, CHAN BYTE out!)
+  base (n, out!)
+:
+
+--  a PROC that uses vectorspace, and its second name
+PROC big (VAL INT n, CHAN BYTE out!)
+  [200]INT a:
+  SEQ
+    SEQ i = 0 FOR SIZE a
+      a[i] := i * n
+    base (a[199], out!)
+:
+
+PROC big.again (VAL INT n, CHAN BYTE out!)
+  big (n, out!)
+:
+
+--  a PROC with the interface of a program, and second names of it
+PROC lib.main (CHAN BYTE kyb?, scr!, err!)
+  BYTE ch:
+  SEQ
+    out.string ("library main*n", 0, scr!)
+    kyb ? ch
+    scr ! ch
+    scr ! '*n'
+    base.again (11, scr!)
+    big.again (3, scr!)
+:
+
+PROC lib.main.again (CHAN BYTE kyb?, scr!, err!)
+  lib.main (kyb?, scr!, err!)
+:

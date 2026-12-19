@@ -1,0 +1,13 @@
+--
+--	deadnokbd.occ -- a deadlock in a program that has no keyboard channel
+--
+#INCLUDE "say.inc"
+
+PROC main (CHAN BYTE scr!)
+  CHAN INT c:
+  SEQ
+    say ("before*n", scr!)
+    settle ()
+    c ! 1
+    say ("after*n", scr!)
+:

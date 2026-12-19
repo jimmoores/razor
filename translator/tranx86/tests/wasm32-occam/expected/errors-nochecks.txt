@@ -1,0 +1,253 @@
+=== input a
+--- stdout
+before
+result #80000000
+after
+--- stderr
+--- status 0
+=== input b
+--- stdout
+before
+result #7FFFFFFF
+after
+--- stderr
+--- status 0
+=== input c
+--- stdout
+before
+result #FFFFFFFE
+after
+--- stderr
+--- status 0
+=== input d
+--- stdout
+--- stderr
+KRoC: application error, stopped. (BNSeterr)
+--- status 1
+=== input e
+--- stdout
+--- stderr
+KRoC: application error, stopped. (BNSeterr)
+--- status 1
+=== input f
+--- stdout
+--- stderr
+KRoC: application error, stopped. (BNSeterr)
+--- status 1
+=== input g
+--- stdout
+--- stderr
+KRoC: application error, stopped. (BNSeterr)
+--- status 1
+=== input h
+--- stdout
+before
+result #80000000
+after
+--- stderr
+--- status 0
+=== input i
+--- stdout
+before
+result #80000000
+after
+--- stderr
+--- status 0
+=== input j
+--- stdout
+--- stderr
+KRoC: application error, stopped. (BNSeterr)
+--- status 1
+=== input k
+--- stdout
+--- stderr
+KRoC: application error, stopped. (BNSeterr)
+--- status 1
+=== input l
+--- stdout
+--- stderr
+KRoC: application error, stopped. (BNSeterr)
+--- status 1
+=== input m
+--- stdout
+before
+result #00000100
+after
+--- stderr
+--- status 0
+=== input n
+--- stdout
+--- stderr
+KRoC: range error at address 0x0.
+KRoC: application error, stopped. (BasicRangeError)
+--- status 1
+=== input o
+--- stdout
+before
+result #80000000
+after
+--- stderr
+--- status 0
+=== input p
+--- stdout
+before
+result #80000000
+after
+--- stderr
+--- status 0
+=== input q
+--- stdout
+before
+result #7F800000
+after
+--- stderr
+--- status 0
+=== input r
+--- stdout
+before
+result #7FF00000
+after
+--- stderr
+--- status 0
+=== input s
+--- stdout
+before
+result #7F800000
+after
+--- stderr
+--- status 0
+=== input t
+--- stdout
+--- stderr
+KRoC: application error, stopped. (BNSeterr)
+--- status 1
+=== input u
+--- stdout
+before
+result #00000000
+after
+--- stderr
+--- status 0
+=== input v
+--- stdout
+--- stderr
+KRoC: range error at address 0x0.
+KRoC: application error, stopped. (BasicRangeError)
+--- status 1
+=== input w
+--- stdout
+--- stderr
+KRoC: range error at address 0x0.
+KRoC: application error, stopped. (BasicRangeError)
+--- status 1
+=== input x
+--- stdout
+before
+result #00000000
+after
+--- stderr
+--- status 0
+=== input y
+--- stdout
+--- stderr
+KRoC: application error, stopped. (BNSeterr)
+--- status 1
+=== input z
+--- stdout
+before
+result #00000005
+after
+--- stderr
+--- status 0
+=== input A
+--- stdout
+before
+result #80000003
+after
+--- stderr
+--- status 0
+=== input B
+--- stdout
+before
+result #000000FF
+after
+--- stderr
+--- status 0
+=== input C
+--- stdout
+before
+result #00000000
+after
+--- stderr
+--- status 0
+=== input D
+--- stdout
+before
+result #00000000
+after
+--- stderr
+--- status 0
+=== input E
+--- stdout
+--- stderr
+KRoC: application error, stopped. (BNSeterr)
+--- status 1
+=== input F
+--- stdout
+before
+result #80000000
+after
+--- stderr
+--- status 0
+=== input G
+--- stdout
+before
+result #7FF00000
+after
+--- stderr
+--- status 0
+=== input H
+--- stdout
+--- stderr
+KRoC: range error at address 0x0.
+KRoC: application error, stopped. (BasicRangeError)
+--- status 1
+=== input I
+--- stdout
+before
+result #00000100
+after
+--- stderr
+--- status 0
+=== input J
+--- stdout
+--- stderr
+KRoC: application error, stopped. (BNSeterr)
+--- status 1
+=== input K
+--- stdout
+before
+result #00000000
+after
+--- stderr
+--- status 0
+=== input L
+--- stdout
+before
+result #80000000
+after
+--- stderr
+--- status 0
+=== input M
+--- stdout
+--- stderr
+KRoC: application error, stopped. (BNSeterr)
+--- status 1
+=== input N
+--- stdout
+before
+the other branch got 1
+result #80000000
+after
+--- stderr
+--- status 0

@@ -1,0 +1,42 @@
+#
+#	The tests of run-tests.sh:
+#	    name | sources | compiler options | driver options | inputs
+#	(see run-tests.sh --help)
+#
+# calls deeper than the nesting kept as C calls
+call-chain | call-chain.occ | | | -
+recursion | recursion.occ | | | -
+# instructions and kernel entries that the CG tests do not use
+shared-claim | shared-claim.occ | -zctt -zctknsf -zctuio | --octran-opts=--cttd | -
+killcall | killcall.occ | | | -
+priority | priority.occ | | | -
+dma-capable | dma-capable.occ | | | -
+suspend-params | suspend-params.occ | | | -
+externals | externals.occ externals-c.c | | | -
+# calls of C functions are counted for the time slice (OCCAM_CCALL)
+ccalls | ccalls.occ ccalls-c.c | | | -
+asm-ops | asm-ops.occ | | | -
+asm-ops2 | asm-ops2.occ | | | -
+extended-output | extended-output.occ | | | -
+release-process | release-process.occ | | | -
+predefines | predefines.occ | -zzs | | -
+bit-predefines | bit-predefines.occ | | | -
+predefines-runtime | predefines-runtime.occ | | | -
+# expressions for which the compiler lets the evaluation stack get four deep
+stack-four-deep | stack-four-deep.occ | | | -
+stack-four-deep-debug | stack-four-deep.occ | | -d | -
+# routines that are second names of others
+second-names | second-names.occ | | | -
+second-names-use | second-names-use.occ second-names-lib.occ | | | k
+# run-time errors, one per run, in every error mode
+errors | errors.occ | | | a b c d e f g h i j k l m n o p q r s t u v w x y z A B C D E F G H I J K L M N
+errors-stop | errors.occ | | -S | a b c d e f g h i j k l m n o p q r s t u v w x y z A B C D E F G H I J K L M N
+errors-debug | errors.occ | | -d | a b c d e f g h i j k l m n o p q r s t u v w x y z A B C D E F G H I J K L M N
+errors-debug-stop | errors.occ | | -d -S | a b c d e f g h i j k l m n o p q r s t u v w x y z A B C D E F G H I J K L M N
+errors-nochecks | errors.occ | | --no-checks | a b c d e f g h i j k l m n o p q r s t u v w x y z A B C D E F G H I J K L M N
+fp-overflow | fp-overflow.occ | | | a b c d e
+fp-overflow-debug | fp-overflow.occ | | -d | a b c d e
+add-mostneg | add-mostneg.occ | | | a b c
+# instructions at the edges of their definitions
+edges | edges.occ | | | a n o p q r s t b c d e f g h i j k l m A B
+edges-debug | edges.occ | | -d | e f g i k l m

@@ -1,0 +1,13 @@
+# bcall-park (bcall.c)
+args: bcall-park
+status: 0
+stdout:
+| A: B.take (x)
+| B: runs while the call is parked
+| B: runs while the call is parked
+| B: runs while the call is parked
+| host: the scheduler waits for the events 0x100; puts 77 in the box and signals 0x100
+| A: x = 77
+| A: the function was given the address of its first argument: yes
+| A: it was called 2 times, 1 of them for a call that had been parked
+| main: both have ended

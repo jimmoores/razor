@@ -1,0 +1,294 @@
+=== input a
+--- stdout
+before
+--- stderr
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input b
+--- stdout
+before
+--- stderr
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input c
+--- stdout
+before
+--- stderr
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input d
+--- stdout
+before
+--- stderr
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input e
+--- stdout
+before
+--- stderr
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input f
+--- stdout
+before
+--- stderr
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input g
+--- stdout
+before
+--- stderr
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input h
+--- stdout
+before
+--- stderr
+KRoC: range error at address 0x0.
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input i
+--- stdout
+before
+--- stderr
+KRoC: range error at address 0x0.
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input j
+--- stdout
+before
+--- stderr
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input k
+--- stdout
+before
+--- stderr
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input l
+--- stdout
+before
+--- stderr
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input m
+--- stdout
+before
+--- stderr
+KRoC: range error at address 0x0.
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input n
+--- stdout
+before
+--- stderr
+KRoC: range error at address 0x0.
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input o
+--- stdout
+before
+result #80000000
+after
+--- stderr
+--- status 0
+=== input p
+--- stdout
+before
+result #80000000
+after
+--- stderr
+--- status 0
+=== input q
+--- stdout
+before
+--- stderr
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input r
+--- stdout
+before
+--- stderr
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input s
+--- stdout
+before
+result #7F800000
+after
+--- stderr
+--- status 0
+=== input t
+--- stdout
+before
+--- stderr
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input u
+--- stdout
+before
+result #00000000
+after
+--- stderr
+--- status 0
+=== input v
+--- stdout
+before
+--- stderr
+KRoC: range error at address 0x0.
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input w
+--- stdout
+before
+--- stderr
+KRoC: range error at address 0x0.
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input x
+--- stdout
+before
+--- stderr
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input y
+--- stdout
+before
+--- stderr
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input z
+--- stdout
+before
+--- stderr
+KRoC: range error at address 0x0.
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input A
+--- stdout
+before
+--- stderr
+KRoC: range error at address 0x0.
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input B
+--- stdout
+before
+--- stderr
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input C
+--- stdout
+before
+--- stderr
+KRoC: range error at address 0x0.
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input D
+--- stdout
+before
+--- stderr
+KRoC: range error at address 0x0.
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input E
+--- stdout
+before
+--- stderr
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input F
+--- stdout
+before
+result #80000000
+after
+--- stderr
+--- status 0
+=== input G
+--- stdout
+before
+--- stderr
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input H
+--- stdout
+before
+--- stderr
+KRoC: range error at address 0x0.
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input I
+--- stdout
+before
+--- stderr
+KRoC: range error at address 0x0.
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input J
+--- stdout
+before
+--- stderr
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input K
+--- stdout
+before
+result #00000000
+after
+--- stderr
+--- status 0
+=== input L
+--- stdout
+before
+--- stderr
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input M
+--- stdout
+before
+--- stderr
+
+KRoC: program deadlocked (no processes to run)
+--- status 2
+=== input N
+--- stdout
+before
+the other branch got 1
+--- stderr
+KRoC: range error at address 0x0.
+
+KRoC: program deadlocked (no processes to run)
+--- status 2

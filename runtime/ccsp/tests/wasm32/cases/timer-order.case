@@ -1,0 +1,8 @@
+# timer-order (timer.c)
+args: timer-order
+status: 0
+stdout:
+| sleeper: 10000 microseconds have passed
+| sleeper: 20000 microseconds have passed
+| sleeper: 30000 microseconds have passed
+| main: all three have ended

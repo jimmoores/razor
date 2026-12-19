@@ -43,6 +43,8 @@ AC_ARG_ENABLE([build-rpath],
   [KROC_BUILD_RPATH=$enableval],
   [KROC_BUILD_RPATH=yes])
 
+kroc_ccsp_link_tests=yes
+
 KROC_CCSP_ENABLE_PTHREADS=""
 KROC_CCSP_ENABLE_MP=""
 KROC_CCSP_ENABLE_CTTD=""
@@ -139,6 +141,19 @@ if test "x$KROC_BUILD_ROOT" != "x"; then
       # why -Wl,-z,now is required).  GNU-ld-only.
       case "$target_os" in linux*) KROC_CCSP_LDFLAGS="$KROC_CCSP_LDFLAGS -Wl,-z,now" ;; esac
       ;;
+    wasm32)
+      # WebAssembly: one thread, nothing loaded at run time and no run-time
+      # library search path.  This is decided here and not by the link
+      # tests below, which are run with the C compiler of whichever
+      # package is being configured: that is the build machine's for the
+      # compiler drivers, and for the target's own packages the WASI C
+      # library has libpthread and libdl stubs that link.
+      KROC_CCSP_ENABLE_PTHREADS=no
+      KROC_CCSP_ENABLE_MP=no
+      KROC_CCSP_ENABLE_DYNPROC=no
+      KROC_BUILD_RPATH=no
+      kroc_ccsp_link_tests=no
+      ;;
   esac
 
   case "$target_os" in
@@ -172,8 +187,14 @@ if test "x$KROC_BUILD_ROOT" != "x"; then
     KROC_CCSP_LIBPATH="$KROC_CCSP_LIBPATH -Wl,-rpath,$KROC_BUILD_ROOT/runtime/ccsp -Wl,-rpath,$KROC_BUILD_ROOT/runtime/libkrocif"
   fi
 
+  AS_IF([test "x$kroc_ccsp_link_tests" = xno], [
+  # The target has none of these, whatever this package's compiler links.
+  have_libc_dlsym=no
+  have_libdl=no
+  ], [
   AC_CHECK_FUNC(dlsym, have_libc_dlsym=yes, have_libc_dlsym=no)
   AC_CHECK_LIB(dl, dlsym, have_libdl=yes, have_libdl=no)
+  ])
   if test $have_libc_dlsym = yes; then
     :
   elif test $have_libdl = yes; then
@@ -182,11 +203,19 @@ if test "x$KROC_BUILD_ROOT" != "x"; then
     KROC_CCSP_ENABLE_DYNPROC=no
   fi
 
+  AS_IF([test "x$kroc_ccsp_link_tests" = xno], [
+  have_libelf=no
+  have_libpthread=no
+  have_librt_sem=no
+  have_dashpthread=no
+  ], [
   AC_CHECK_LIB(elf, elf_begin, have_libelf=yes, have_libelf=no)
+  ])
   if test $have_libelf = yes; then
     KROC_CCSP_LIBS="$KROC_CCSP_LIBS -lelf"
   fi
 
+  AS_IF([test "x$kroc_ccsp_link_tests" != xno], [
   AC_CHECK_LIB(pthread, pthread_create, have_libpthread=yes, have_libpthread=no)
 
   # On Solaris, sem_init is in librt.
@@ -198,6 +227,7 @@ if test "x$KROC_BUILD_ROOT" != "x"; then
   CFLAGS="$CFLAGS -pthread"
   AC_CHECK_FUNC(pthread_create, have_dashpthread=yes, have_dashpthread=no)
   CFLAGS="$SAVED_CFLAGS"
+  ])
 
   AC_MSG_CHECKING([whether to use POSIX threads])
   if test $KROC_CCSP_ENABLE_PTHREADS = yes; then
@@ -255,6 +285,30 @@ if test "x$KROC_BUILD_ROOT" != "x"; then
 
   AC_MSG_CHECKING([whether to enable dynamic process loading])
   AC_MSG_RESULT($KROC_CCSP_ENABLE_DYNPROC)
+
+  # CCSP's headers are pre-C23 C (they define "bool" themselves), so whatever
+  # is compiled against them must be compiled as such.  The option can only
+  # be found by a package that has looked for a C compiler before this
+  # point; one that has not compiles no C.
+  AC_PROVIDE_IFELSE([AC_PROG_CC], [
+  AC_REQUIRE([OCCAM_C_DIALECT_FLAG])
+  kroc_ccsp_dialect_cflag=$OCCAM_C_DIALECT_CFLAG
+  case "$target_cpu" in
+    wasm32)
+      # The option is for the compiler of the target, which is not this
+      # package's compiler when the package is built for another machine
+      # (the compiler drivers are, for the build machine): ask the
+      # target's compiler then.
+      if test "$host" != "$target" && test "x$TARGET_CC" != x && test "x$TARGET_CC" != xno; then
+        OCCAM_C_DIALECT_TARGET_FLAG
+        kroc_ccsp_dialect_cflag=$OCCAM_C_DIALECT_TARGET_CFLAG
+      fi
+      ;;
+  esac
+  if test "x$kroc_ccsp_dialect_cflag" != x; then
+    KROC_CCSP_CFLAGS="$KROC_CCSP_CFLAGS $kroc_ccsp_dialect_cflag"
+  fi
+  ])
 
 else
   # We're not in the Razor source tree, so we can just call razor to get the

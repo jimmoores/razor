@@ -1,0 +1,12 @@
+# mt-lock (mobile.c)
+args: mt-lock
+status: 0
+stdout:
+| A: has the client end
+| B: claims the client end
+| S: has the server end
+| A: has sent 5 and releases the client end
+| S: has received 5
+| B: has the client end
+| S: has received 6
+| main: all three have ended

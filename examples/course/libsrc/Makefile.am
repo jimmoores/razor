@@ -39,15 +39,25 @@ dist_man3_MANS = libcourse-cycles.3 libcourse-nets.3 libcourse-utils.3
 
 all-local: course.lib shared_screen.lib ss.lib
 
+# The modules say which files they include: natively the files in the source
+# directory, as they always have.  What is built for WebAssembly is
+# installed and used where the sources are not, so there it is the name
+# alone, as in every other library.
+if COURSE_WASM32
+inc_in =
+else
+inc_in = $(srcdir)/
+endif
+
 course.lib: $(course_lib_objs)
-	$(OCCBUILD) --library course.lib --include $(srcdir)/consts.inc $^
+	$(OCCBUILD) --library course.lib --include $(inc_in)consts.inc $^
 
 shared_screen.lib: $(shared_screen_lib_objs)
-	$(OCCBUILD) --library shared_screen.lib --need course --include $(srcdir)/shared_screen.inc $^
+	$(OCCBUILD) --library shared_screen.lib --need course --include $(inc_in)shared_screen.inc $^
 
 # Build ss.lib too for backwards compatibility.
 ss.lib: $(shared_screen_lib_objs)
-	$(OCCBUILD) --library ss.lib --need course --include $(srcdir)/shared_screen.inc $^
+	$(OCCBUILD) --library ss.lib --need course --include $(inc_in)shared_screen.inc $^
 
 install-exec-local: course.lib $(srcdir)/consts.inc shared_screen.lib ss.lib $(srcdir)/shared_screen.inc
 	$(OCCBUILD) --install --prefix "$(prefix)" --destdir "$(DESTDIR)" course.lib $(srcdir)/consts.inc shared_screen.lib ss.lib $(srcdir)/shared_screen.inc

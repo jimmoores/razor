@@ -1,0 +1,17 @@
+=== input k
+--- stdout
+   5
+20
+21
+100
+398
+1
+2
+3
+34
+library main
+k
+11
+597
+--- stderr
+--- status 0

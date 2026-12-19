@@ -9,6 +9,7 @@ EXTRA_DIST = \
 	razor-setup.sh.in \
 	razor-setup.csh.in \
 	razor.in \
+	razor-wasm-run.in \
 	occbuild.in
 
 if OCCBUILD_KROC
@@ -23,8 +24,14 @@ razor_mans = \
 	razor.1
 endif
 
+if OCCAM_TARGET_WASM
+wasm_generated_scripts = \
+	razor-wasm-run
+endif
+
 generated_scripts = \
 	$(razor_generated_scripts) \
+	$(wasm_generated_scripts) \
 	razor-setup.csh \
 	razor-setup.sh \
 	occbuild
@@ -43,6 +50,18 @@ dist_xslt_DATA = \
 	cspx2cspm.xsl
 
 CLEANFILES = $(generated_scripts)
+
+# The setup scripts of a build for WebAssembly put its tools on PATH and its
+# manual pages on MANPATH, and nothing else: they leave out what is between
+# @LIBRARIES_BEGIN@ and @LIBRARIES_END@ in the templates (the dynamic
+# linker's library path, pkg-config's and aclocal's).  Its libraries are not
+# the build machine's, and installed in the prefix of a native Razor (as
+# docs/wasm.md describes) they must not hide the native ones.
+if OCCAM_TARGET_WASM
+libraries_edit = -e '/^@LIBRARIES_BEGIN[@]$$/,/^@LIBRARIES_END[@]$$/d'
+else
+libraries_edit = -e '/^@LIBRARIES_BEGIN[@]$$/d' -e '/^@LIBRARIES_END[@]$$/d'
+endif
 
 edit = sed \
 	-e 's|@prefix[@]|$(prefix)|g' \
@@ -82,6 +101,8 @@ edit = sed \
 	-e 's|@KROC_ARCHINCDIR[@]|$(KROC_ARCHINCDIR)|g' \
 	-e 's|@KROC_MANDIR[@]|$(KROC_MANDIR)|g' \
 	-e 's|@KROC_KROCDIR[@]|$(KROC_KROCDIR)|g' \
+	-e 's|@KROC_WASMDIR[@]|$(KROC_WASMDIR)|g' \
+	-e 's|@NODE[@]|$(NODE)|g' \
 	-e 's|@KROC_CONFIGDIR[@]|$(KROC_CONFIGDIR)|g' \
 	-e 's|@KROC_EXAMPLESDIR[@]|$(KROC_EXAMPLESDIR)|g' \
 	-e 's|@TVM_ARCHINCDIR[@]|$(TVM_ARCHINCDIR)|g' \
@@ -91,7 +112,8 @@ edit = sed \
 	-e 's|@TVM_EXAMPLESDIR[@]|$(TVM_EXAMPLESDIR)|g' \
 	-e 's|@ACLOCALDIR[@]|$(ACLOCALDIR)|g' \
 	-e 's|@CONFFILEPREFIX[@]|$(CONFFILEPREFIX)|g' \
-	-e 's|@ENV_LIBRARY_PATH[@]|$(ENV_LIBRARY_PATH)|g'
+	-e 's|@ENV_LIBRARY_PATH[@]|$(ENV_LIBRARY_PATH)|g' \
+	$(libraries_edit)
 
 $(generated_scripts): Makefile
 	rm -f $@ $@.tmp
@@ -103,4 +125,21 @@ $(generated_scripts): Makefile
 razor-setup.csh: $(srcdir)/razor-setup.csh.in
 razor-setup.sh: $(srcdir)/razor-setup.sh.in
 razor: $(srcdir)/razor.in
+razor-wasm-run: $(srcdir)/razor-wasm-run.in
 occbuild: $(srcdir)/occbuild.in
+
+if OCCAM_TARGET_WASM
+if OCCBUILD_KROC
+# The driver in the build tree knows where the kernel's headers and libraries
+# are in this build (for --in-tree).  The one that is installed must not name
+# the directories of a build: it gets those of the installation instead,
+# once the scripts are installed.
+install-exec-local: install-binSCRIPTS
+	rm -f razor.inst
+	sed -e 's|@KROC_CCSP_CINCPATH[@]|-I$$razor_archincdir|g' \
+	    -e 's|@KROC_CCSP_LIBPATH[@]|-L$$razor_archlibdir|g' \
+	    '$(srcdir)/razor.in' | $(edit) >razor.inst
+	$(INSTALL_SCRIPT) razor.inst "$(DESTDIR)$(bindir)/`echo razor | sed '$(transform)'`"
+	rm -f razor.inst
+endif
+endif

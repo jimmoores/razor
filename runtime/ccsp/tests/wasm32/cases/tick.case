@@ -1,0 +1,10 @@
+# tick (sched.c)
+args: tick
+status: 0
+stdout:
+| loop: has run for 20000 microseconds
+| loop: nothing was lost or done twice when it was interrupted: yes
+| loop: the host has had the processor back meanwhile: yes
+| loop: the other process has not run meanwhile: yes
+| main: both have ended
+| host: has not slept or waited: yes

@@ -1,0 +1,27 @@
+--
+--	nfwlater.occ -- built with tranx86's --nfw: the top-level process
+--	does not wait for the process it has FORKed, which would print three
+--	lines, 100 ms apart; the program ends when the top-level process has
+--	ended, before them
+--
+#INCLUDE "say.inc"
+
+PROC later (SHARED CHAN BYTE out!)
+  TIMER tim:
+  INT t:
+  SEQ
+    tim ? t
+    SEQ i = 0 FOR 3
+      SEQ
+        t := t PLUS 100000
+        tim ? AFTER t
+        CLAIM out!
+          say ("later*n", out!)
+:
+
+PROC main (SHARED CHAN BYTE scr!)
+  SEQ
+    FORK later (scr!)
+    CLAIM scr!
+      say ("main ends*n", scr!)
+:

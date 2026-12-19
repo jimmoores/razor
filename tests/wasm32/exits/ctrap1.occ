@@ -1,0 +1,15 @@
+--
+--	ctrap1.occ -- a fault in a C function: abort ()
+--
+#INCLUDE "say.inc"
+
+#PRAGMA EXTERNAL "PROC C.trap.now (VAL INT how) = 0"
+#PRAGMA EXTERNAL "PROC B.park.forever () = 3"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  SEQ
+    say ("before*n", scr!)
+    settle ()
+    C.trap.now (1)
+    say ("after*n", scr!)
+:

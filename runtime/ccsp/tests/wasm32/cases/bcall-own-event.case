@@ -1,0 +1,7 @@
+# bcall-own-event (bcall.c)
+args: bcall-own-event
+status: 0
+stdout:
+| main: B.self (x)
+| main: x = 1
+| host: has not been asked to wait: yes

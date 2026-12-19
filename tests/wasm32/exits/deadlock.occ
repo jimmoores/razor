@@ -1,0 +1,21 @@
+--
+--	deadlock.occ -- every process waits for a channel (the keyboard is not what they wait for)
+--
+#INCLUDE "say.inc"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  CHAN INT c, d:
+  SEQ
+    say ("before*n", scr!)
+    settle ()
+    PAR
+      INT x:
+      SEQ
+        c ? x
+        d ! x
+      INT y:
+      SEQ
+        d ? y
+        c ! y
+    say ("after*n", scr!)
+:

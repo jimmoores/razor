@@ -1,0 +1,8 @@
+# error-halt-floaterr (error.c)
+args: error-halt-floaterr
+status: 1
+stdout:
+| 3: a floating-point error
+stderr:
+| KRoC: floating-point error (divide by zero, inexact result) in PROC "worker" in file "first.occ" line 9
+| KRoC: application error, stopped. (floaterr)

@@ -1,0 +1,6 @@
+--
+--	nothing.occ -- a program that ends at once
+--
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  SKIP
+:

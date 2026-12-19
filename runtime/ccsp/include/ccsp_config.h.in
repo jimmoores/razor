@@ -27,6 +27,9 @@
 /* define number of runtime threads */
 #undef MAX_RUNTIME_THREADS
 
+/* define to enable mobile processes */
+#undef MOBILE_PROCS
+
 /* define if building for RMoX */
 #undef OOS_BUILD
 
@@ -44,6 +47,9 @@
 
 /* define if x64 target */
 #undef TARGET_CPU_X64
+
+/* define if WebAssembly (wasm32) target */
+#undef TARGET_CPU_WASM32
 
 /* define if MIPS target */
 #undef TARGET_CPU_MIPS

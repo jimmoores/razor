@@ -1,0 +1,15 @@
+--
+--	ticks.occ -- five dots, each 100 ms after the one before
+--
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  TIMER tim:
+  INT t:
+  SEQ
+    SEQ i = 0 FOR 5
+      SEQ
+        tim ? t
+        tim ? AFTER t PLUS 100000
+        scr ! '.'
+        scr ! #FF
+    scr ! '*n'
+:

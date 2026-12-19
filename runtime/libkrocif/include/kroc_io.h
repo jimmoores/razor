@@ -34,6 +34,11 @@ extern word *err_workspace (void);
 
 extern void init_kbdio (int is_a_tty);
 /* extern int kill_kbdio (void); */
+#if defined(TARGET_CPU_WASM32)
+extern void kbd_input_report (bool reported);
+/* userproc_wasm32.c */
+extern void user_output_failed (int fd);
+#endif
 
 #endif	/* !__KROCIO_H */
 

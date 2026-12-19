@@ -1,0 +1,14 @@
+--
+--	mega.occ -- writes a megabyte to the screen: 16384 lines of 63
+--	characters, each line with its number
+--
+#INCLUDE "course.module"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  SEQ i = 0 FOR 16384
+    SEQ
+      out.int (i, 5, scr!)
+      SEQ j = 0 FOR 58
+        scr ! BYTE ((INT 'a') + ((i + j) \ 26))
+      scr ! '*n'
+:

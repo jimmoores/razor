@@ -1,0 +1,8 @@
+# error-halt-overflow (error.c)
+args: error-halt-overflow
+status: 1
+stdout:
+| 1: an overflow
+stderr:
+| KRoC: overflow error during multiply operation in PROC "worker" in file "second.occ" line 42
+| KRoC: application error, stopped. (overflow)

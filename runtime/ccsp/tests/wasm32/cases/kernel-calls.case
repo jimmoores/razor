@@ -1,0 +1,8 @@
+# kernel-calls (kcalls.c)
+args: kernel-calls
+status: 0
+stdout:
+| 115 kernel calls linked: 54 X_, 61 Y_
+| kernel_CIF_endp_resume_stub is not defined
+| kernel_CIF_light_proc_stub is not defined
+| kernel_CIF_proc_stub is not defined

@@ -7,9 +7,21 @@ noinst_LIBRARIES=libkernel.a
 
 AUTOMAKE_OPTIONS=foreign
 
-DEFS=@DEFS@ @EXTRA_DEFS@ -Wall -fPIC
+DEFS=@DEFS@ @EXTRA_DEFS@ -Wall @CCSP_PIC_CFLAGS@
 
-libkernel_a_SOURCES = bsyscalls.c deadlock.c dynproc.c entry.c sched.c stats.c
+# WebAssembly has no threads to run blocking calls on, and a program
+# there cannot read its own code to say where it deadlocked.
+if CCSP_WASM32
+arch_sources = bsyscalls_wasm32.c deadlock_wasm32.c
+# The kernel is part of every program, and so are the names of its source
+# files that it has for its messages (__FILE__): without the directory
+# that they were compiled from.
+AM_CFLAGS = -fmacro-prefix-map=$(srcdir)/=
+else
+arch_sources = bsyscalls.c deadlock.c
+endif
+
+libkernel_a_SOURCES = $(arch_sources) dynproc.c entry.c sched.c stats.c
 if CCSP_AARCH64
 libkernel_a_SOURCES += aarch64_cif.S
 endif

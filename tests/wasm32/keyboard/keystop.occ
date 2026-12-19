@@ -1,0 +1,35 @@
+--
+--	keystop.occ -- echoes keys; 's' is an error (STOP), 'd' a deadlock,
+--	'm' a request for more memory than there is, 't' a trap in C code,
+--	'q' the end
+--
+#PRAGMA EXTERNAL "PROC C.trap.now (VAL INT how) = 0"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  BOOL going:
+  SEQ
+    going := TRUE
+    WHILE going
+      BYTE ch:
+      SEQ
+        kyb ? ch
+        scr ! ch
+        scr ! #FF
+        IF
+          ch = 's'
+            STOP
+          ch = 'd'
+            CHAN INT c:
+            c ! 0
+          ch = 'm'
+            MOBILE []BYTE a:
+            SEQ
+              a := MOBILE [MOSTPOS INT]BYTE
+              a[0] := ch
+          ch = 't'
+            C.trap.now (0)
+          ch = 'q'
+            going := FALSE
+          TRUE
+            SKIP
+:

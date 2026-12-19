@@ -1,0 +1,119 @@
+--
+--	release-process.occ -- MRELEASEP, which ends a process and gives its
+--	workspace back to the allocator it came from (MALLOC); the compiler
+--	never generates it, and nothing in occam puts a process on such a
+--	workspace.  So this is done with ASM, the way of the transputer: a
+--	process tells another where its workspace is and stops itself
+--	(STOPP: the place to go on is in the word below the workspace).  The
+--	other one copies the workspace into a block from MALLOC and puts
+--	both on the run queue (RUNP).  The one that finds itself on the copy
+--	reports and executes MRELEASEP; the original reports and ends as the
+--	component of the PAR that it is.  A third process counts the reports
+--	and then waits a while for one from behind MRELEASEP.
+--	Copyright (C) 2026 The Razor developers
+--
+--	The numbers are words: the block has 64, the copy's workspace
+--	pointer is 32 above its start, 8 words below the pointer and 24
+--	above it are copied.
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+#INCLUDE "course.module"
+
+PROC delay (VAL INT us)
+  TIMER tim:
+  INT t:
+  SEQ
+    tim ? t
+    tim ? AFTER t PLUS us
+:
+
+PROC stopper (CHAN INT tell!, log!)
+  INT orig, here:
+  SEQ
+    ASM
+      LDLP 0
+      ST orig
+    tell ! orig
+    ASM
+      STOPP
+    -- from here on there are two of this
+    ASM
+      LDLP 0
+      ST here
+    IF
+      here = orig
+        log ! 1
+      TRUE
+        SEQ
+          log ! 2
+          ASM
+            LDC -32
+            MRELEASEP
+          log ! 3
+:
+
+PROC maker (CHAN INT tell?)
+  INT bw, blk, nw:
+  SEQ
+    tell ? bw
+    delay (20000)		-- the other one has stopped by now
+    ASM
+      LDC 64
+      BCNT
+      MALLOC
+      ST blk
+      LD blk
+      LDNLP 32
+      ST nw
+      LD bw
+      LDNLP -8
+      LD nw
+      LDNLP -8
+      LDC 32
+      BCNT
+      MOVE
+      LD bw
+      RUNP
+      LD nw
+      RUNP
+:
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  CHAN INT tell, log:
+  PAR
+    stopper (tell!, log!)
+    maker (tell?)
+    INT a, b, c:
+    SEQ
+      log ? a
+      log ? b
+      out.string ("after the stop: ", 0, scr!)
+      out.int (a + b, 0, scr!)
+      scr ! '*n'
+      c := 0
+      TIMER tim:
+      INT t:
+      SEQ
+        tim ? t
+        ALT
+          log ? c
+            SKIP
+          tim ? AFTER t PLUS 50000
+            SKIP
+      out.string ("after MRELEASEP: ", 0, scr!)
+      out.int (c, 0, scr!)
+      scr ! '*n'
+:

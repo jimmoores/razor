@@ -1,0 +1,15 @@
+--
+--	quiet.occ -- a program without a keyboard channel that takes a
+--	second and a half
+--
+PROC main (CHAN BYTE scr!)
+  TIMER tim:
+  INT t:
+  SEQ
+    scr ! 'a'
+    scr ! '*n'
+    tim ? t
+    tim ? AFTER t PLUS 1500000
+    scr ! 'b'
+    scr ! '*n'
+:

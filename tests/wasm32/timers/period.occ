@@ -1,0 +1,39 @@
+--
+--	period.occ -- a period of 10 ms for three seconds: 300 waits, each
+--	until 10 ms after the time the one before it was due.  Says how long
+--	it all took, how late the latest wake-up was and how many were more
+--	than 5 ms late (times in microseconds).
+--
+#INCLUDE "course.module"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  TIMER tim:
+  INT start, due, now, worst, late:
+  SEQ
+    worst, late := 0, 0
+    tim ? start
+    due := start
+    SEQ i = 0 FOR 300
+      SEQ
+        due := due PLUS 10000
+        tim ? AFTER due
+        tim ? now
+        IF
+          (now MINUS due) > worst
+            worst := now MINUS due
+          TRUE
+            SKIP
+        IF
+          (now MINUS due) > 5000
+            late := late + 1
+          TRUE
+            SKIP
+    tim ? now
+    out.string ("elapsed ", 0, scr!)
+    out.int (now MINUS start, 0, scr!)
+    out.string (" worst ", 0, scr!)
+    out.int (worst, 0, scr!)
+    out.string (" late ", 0, scr!)
+    out.int (late, 0, scr!)
+    out.string ("*n", 0, scr!)
+:

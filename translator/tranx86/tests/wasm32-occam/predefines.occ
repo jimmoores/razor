@@ -1,0 +1,66 @@
+--
+--	predefines.occ -- predefined routines that are instructions of their own:
+--	the memory barriers (MB, RMB, WMB) and, with the compiler option
+--	-zzs (which the driver gives for i386, x86-64 and wasm32, and TESTS
+--	gives here too), sine, cosine and tangent (ETC specials R32SIN,
+--	R64SIN, R32COS, R64COS, R32TAN, R64TAN)
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+#INCLUDE "course.module"
+
+PROC show.r32 (VAL []BYTE what, VAL REAL32 r, CHAN BYTE out!)
+  VAL INT w RETYPES r:
+  SEQ
+    out.string (what, 0, out!)
+    out.hex (w, 0, out!)
+    out ! '*n'
+:
+
+PROC show.r64 (VAL []BYTE what, VAL REAL64 r, CHAN BYTE out!)
+  VAL [2]INT w RETYPES r:
+  SEQ
+    out.string (what, 0, out!)
+    out.hex (w[1], 0, out!)
+    out.hex (w[0], 0, out!)
+    out ! '*n'
+:
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  INT x:
+  SEQ
+    x := 1
+    MEMORY.BARRIER ()
+    x := x + 1
+    READ.MEMORY.BARRIER ()
+    x := x + 1
+    WRITE.MEMORY.BARRIER ()
+    out.string ("after three barriers ", 0, scr!)
+    out.int (x, 0, scr!)
+    scr ! '*n'
+    VAL []REAL32 xs IS [0.0 (REAL32), 0.5 (REAL32), 1.0 (REAL32), -0.75 (REAL32), 3.0 (REAL32), 100.0 (REAL32)]:
+    SEQ i = 0 FOR SIZE xs
+      SEQ
+        show.r32 ("TAN ", TAN (xs[i]), scr!)
+        show.r32 ("SIN ", SIN (xs[i]), scr!)
+        show.r32 ("COS ", COS (xs[i]), scr!)
+    VAL []REAL64 xs IS [0.0 (REAL64), 0.5 (REAL64), 1.0 (REAL64), -0.75 (REAL64), 3.0 (REAL64), 100.0 (REAL64)]:
+    SEQ i = 0 FOR SIZE xs
+      SEQ
+        show.r64 ("DTAN ", DTAN (xs[i]), scr!)
+        show.r64 ("DSIN ", DSIN (xs[i]), scr!)
+        show.r64 ("DCOS ", DCOS (xs[i]), scr!)
+:

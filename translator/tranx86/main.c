@@ -64,6 +64,7 @@
 #include "archppc.h"
 #include "archx64.h"
 #include "archaarch64.h"
+#include "etcwasm.h"
 /*}}}*/
 
 #define PARANOID 0
@@ -129,7 +130,11 @@ int main (int argc, char **argv)
 	options.diagnostics = 0;
 	options.use_cpuid = 0;
 	options.machine_target = TARGET_DEFAULT;
-#if defined(HOST_CPU_IS_I386) || defined(HOST_CPU_IS_I486)
+#if defined(TARGET_CPU_IS_WASM32)
+	/* a translator configured for a WebAssembly target writes C unless told otherwise */
+	options.machine_target = TARGET_WASM32;
+	options.machine_class = CLASS_WASM32;
+#elif defined(HOST_CPU_IS_I386) || defined(HOST_CPU_IS_I486)
 	options.machine_class = CLASS_386;
 #elif defined(HOST_CPU_IS_MIPS)
 	options.machine_class = CLASS_R4600;
@@ -479,6 +484,9 @@ int main (int argc, char **argv)
 			} else if (!strcmp (*walk + 2, "aarch64")) {
 				options.machine_target = TARGET_AARCH64;
 				options.machine_class = CLASS_AARCH64;
+			} else if (!strcmp (*walk + 2, "wasm32")) {
+				options.machine_target = TARGET_WASM32;
+				options.machine_class = CLASS_WASM32;
 			} else {
 				goto unknown_option;
 			}
@@ -775,15 +783,24 @@ int main (int argc, char **argv)
 		if (!i) {
 			i = strlen (input_filename);
 		}
-		output_filename = (char *)smalloc (i+5);
+		output_filename = (char *)smalloc (i+7);
 		memcpy (output_filename, input_filename, i);
 		switch (options.output_format) {
 		case OUTPUT_ELF:
 		default:
-			strcpy (output_filename + i, ".o");
+			if (options.machine_class == CLASS_WASM32) {
+				/* C source, named so that it cannot collide with a hand-written X.c next to X.occ */
+				strcpy (output_filename + i, ".tce.c");
+			} else {
+				strcpy (output_filename + i, ".o");
+			}
 			break;
 		case OUTPUT_ASM:
-			strcpy (output_filename + i, ".s");
+			if (options.machine_class == CLASS_WASM32) {
+				strcpy (output_filename + i, ".tce.c");
+			} else {
+				strcpy (output_filename + i, ".s");
+			}
 			break;
 		case OUTPUT_ETC:
 		case OUTPUT_RAW:
@@ -813,14 +830,22 @@ int main (int argc, char **argv)
 	} else if (open_tce_file (input_filename)) {
 		exit (1);
 	}
-	t_arch = init_architecture (options.machine_class);
-	if (!t_arch) {
-		fprintf (stderr, "%s: failed to initialise architecture base for %s\n", progname, machine_class_str (options.machine_class));
-		close_tce_file ();
-		exit (EXIT_FAILURE);
-	}
-	if (options.verbose) {
-		printf ("using target architecture: %s\n", t_arch->archname);
+	if (options.machine_class == CLASS_WASM32) {
+		/* this class is translated to C directly from the ETC code: it has no architecture definition */
+		t_arch = NULL;
+		if (options.verbose) {
+			printf ("using target architecture: wasm32 (C output)\n");
+		}
+	} else {
+		t_arch = init_architecture (options.machine_class);
+		if (!t_arch) {
+			fprintf (stderr, "%s: failed to initialise architecture base for %s\n", progname, machine_class_str (options.machine_class));
+			close_tce_file ();
+			exit (EXIT_FAILURE);
+		}
+		if (options.verbose) {
+			printf ("using target architecture: %s\n", t_arch->archname);
+		}
 	}
 	i = tranx86 (input_filename, output_filename, t_arch);
 	if (!strcmp (input_filename + (strlen (input_filename) - 4), ".etc")) {
@@ -903,6 +928,31 @@ static int tranx86 (char *infile, char *outfile, arch_t *arch)
 	}
 	if (options.output_format == OUTPUT_ETC) {
 		if (dump_textual_etc (etc_code, outfile) < 0) {
+			return -1;
+		}
+		return 0;
+	}
+	if (options.machine_class == CLASS_WASM32) {
+		/* C output: no RTL, no optimiser, no assembler */
+		switch (options.output_format) {
+		case OUTPUT_RTL0:
+		case OUTPUT_RTL1:
+		case OUTPUT_RTL2:
+		case OUTPUT_RTL3:
+			fprintf (stderr, "%s: error: there is no intermediate code to dump for %s\n", progname, machine_class_str (options.machine_class));
+			return -1;
+		default:
+			break;
+		}
+		if (options.nocc_codegen) {
+			fprintf (stderr, "%s: error: NOCC generated ETC cannot be translated for %s\n", progname, machine_class_str (options.machine_class));
+			return -1;
+		}
+		if ((options.rmoxmode != RM_NONE) || (options.kernel_interface & KRNLIFACE_RMOX)) {
+			fprintf (stderr, "%s: error: code for RMoX cannot be translated for %s\n", progname, machine_class_str (options.machine_class));
+			return -1;
+		}
+		if (etc_to_wasm_c (etc_code, outfile) < 0) {
 			return -1;
 		}
 		return 0;
@@ -1254,6 +1304,7 @@ static void dump_supported_things (FILE *stream)
 	fprintf (stream, "\t-mppc      select Power-PC target\n");
 	fprintf (stream, "\t-mx64      select x86-64 target\n");
 	fprintf (stream, "\t-maarch64  select ARM64/AArch64 target\n");
+	fprintf (stream, "\t-mwasm32   select WebAssembly (32-bit) target; the output is C source\n");
 #ifdef HOST_CPU_IS_I486
 	fprintf (stream, "The -u (CPUID) flag will automatically determine which of -mMMX and -mcmovc these are possible\n");
 #endif
@@ -1301,7 +1352,7 @@ static void dump_version (FILE *stream)
  */
 char *machine_class_str (int mclass)
 {
-	static char *mtable[] = {"<unknown>", "386", "486", "586", "686", "R3000", "R6000", "R4300", "R4600", "R5000", "Nevada", "R8000", "R10000", "sparcv8", "powerpc", "x64", "aarch64"};
+	static char *mtable[] = {"<unknown>", "386", "486", "586", "686", "R3000", "R6000", "R4300", "R4600", "R5000", "Nevada", "R8000", "R10000", "sparcv8", "powerpc", "x64", "aarch64", "wasm32"};
 
 	switch (mclass) {
 	default:
@@ -1338,6 +1389,8 @@ char *machine_class_str (int mclass)
 		return mtable[15];
 	case CLASS_AARCH64:
 		return mtable[16];
+	case CLASS_WASM32:
+		return mtable[17];
 	}
 }
 /*}}}*/

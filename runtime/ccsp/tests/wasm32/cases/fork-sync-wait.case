@@ -1,0 +1,10 @@
+# fork-sync-wait (mobile.c)
+args: fork-sync-wait
+status: 0
+stdout:
+| main: has forked two processes and waits for them
+| forked 1: starts
+| forked 2: starts
+| forked 1: ends
+| forked 2: ends
+| main: both have ended

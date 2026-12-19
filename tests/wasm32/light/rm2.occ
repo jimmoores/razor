@@ -1,0 +1,9 @@
+--
+--	rm2.occ -- the top-level PROC is a second name of a PROC of another
+--	module
+--
+#USE "rmlib.tce"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  lib.main (kyb?, scr!, err!)
+:

@@ -1,0 +1,14 @@
+--
+--	rmlib.occ -- a library PROC with the interface of a program
+--
+#INCLUDE "course.module"
+
+PROC lib.main (CHAN BYTE kyb?, scr!, err!)
+  SEQ
+    out.string ("library main*n", 0, scr!)
+    BYTE ch:
+    SEQ
+      kyb ? ch
+      scr ! ch
+      scr ! '*n'
+:

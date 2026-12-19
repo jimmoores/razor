@@ -9,8 +9,10 @@ m4_pattern_allow([^AS_DEFS$])
 dnl Checks for programs.
 AC_LANG([C])
 AC_PROG_CC
+OCCAM_C_DIALECT
 AM_PROG_AS
 AC_PROG_RANLIB
+AC_CHECK_TOOL(AR,ar)
 AC_PROG_LN_S
 AC_PROG_MAKE_SET
 AC_CHECK_TOOL(AS,as)
@@ -60,6 +62,36 @@ if test "x$KROC_RMOX" != "x"; then
   KROC_CCSP_ENABLE_DYNPROC=no
 fi
 
+# WebAssembly: one thread of control, no signals, no code loaded at run
+# time, whatever the options say.  (The libraries of a WebAssembly SDK
+# contain empty stand-ins for the functions that the feature tests look
+# for, so the tests cannot be believed either.)  Blocking calls do not
+# need threads there: the kernel runs them itself and parks them when
+# they would block.  Mobile processes need nothing from the system.
+ccsp_wasm32=no
+mobile_procs=no
+bsyscalls_need_pthreads=yes
+case "$host_cpu" in
+wasm32)
+  ccsp_wasm32=yes
+  KROC_CCSP_ENABLE_PTHREADS=no
+  KROC_CCSP_ENABLE_MP=no
+  KROC_CCSP_ENABLE_DYNPROC=no
+  KROC_CCSP_ENABLE_CPUTIMERS=no
+  mobile_procs=yes
+  bsyscalls_need_pthreads=no
+  blocking_syscalls=yes
+  enable_tls=no
+  enable_mmap=no
+  alloc=malloc
+  # take back what those tests and options have put into the flags
+  KROC_CCSP_ENABLE_PONY=no
+  KROC_CCSP_CFLAGS=`echo " $KROC_CCSP_CFLAGS " | sed -e 's/ -DKROC_USES_PTHREADS / /g' -e 's/ -pthread / /g' -e 's/ -DCHANTYPEUIO / /g' -e 's/ -DCHANTYPESTATE / /g'`
+  KROC_CCSP_LDFLAGS=`echo " $KROC_CCSP_LDFLAGS " | sed -e 's/ -lpthread / /g' -e 's/ -lrt / /g' -e 's/ -pthread / /g'`
+  KROC_CCSP_LIBS=`echo " $KROC_CCSP_LIBS " | sed -e 's/ -lpthread / /g' -e 's/ -ldl / /g' -e 's/ -lelf / /g'`
+  ;;
+esac
+
 EXTRA_CFLAGS="$EXTRA_CFLAGS $KROC_CCSP_CFLAGS"
 EXTRA_LDFLAGS="$EXTRA_LDFLAGS $KROC_CCSP_LDFLAGS"
 LIBS="$LIBS $KROC_CCSP_LIBS"
@@ -77,12 +109,19 @@ fi
 
 if test $KROC_CCSP_ENABLE_DYNPROC = yes; then
   AC_DEFINE([DYNAMIC_PROCS],1,[define to enable dynamic processes])
+  mobile_procs=yes
+fi
+
+# Mobile processes come with dynamic processes, but unlike the rest of
+# that they do not depend on loading code at run time.
+if test $mobile_procs = yes; then
+  AC_DEFINE([MOBILE_PROCS],1,[define to enable mobile processes])
 fi
 
 #}}}
 #{{{  bsyscall reports
 AC_MSG_CHECKING(whether blocking system calls are supported)
-if test "$KROC_CCSP_ENABLE_PTHREADS" = no; then
+if test "$KROC_CCSP_ENABLE_PTHREADS" = no && test $bsyscalls_need_pthreads = yes; then
   AC_MSG_RESULT(no)
   blocking_syscalls=no
 else
@@ -559,6 +598,11 @@ cygwin*)
  build_shared="no"
  LIBCCSP="libccsp.dylib"
  ;;
+wasi*)
+ # WebAssembly modules are linked statically
+ build_shared="no"
+ LIBCCSP="libccsp.so"
+ ;;
 *)
  build_shared="yes"
  SLINKFLAGS="-shared"
@@ -578,6 +622,8 @@ AM_CONDITIONAL(BUILD_SHARED, [test "$build_shared" = "yes"])
 
 FRAMEPTR_CFLAGS="-fomit-frame-pointer"
 EXTRA_CFLAGS="$EXTRA_CFLAGS -fno-strict-aliasing -Wpointer-arith -DTIME_WITH_SYS_TIME"
+# the objects also go into the shared library
+CCSP_PIC_CFLAGS="-fPIC"
 
 bigendian=
 
@@ -602,6 +648,20 @@ aarch64 | arm64)
   AC_DEFINE([TARGET_CPU_AARCH64],1,[define if aarch64 target])
   ccsp_aarch64=yes
   bigendian=no
+  ;;
+wasm32)
+  ARCH_DIR=wasm32
+  AC_SUBST(ARCH_DIR)
+  AC_DEFINE([TARGET_CPU_WASM32],1,[define if WebAssembly (wasm32) target])
+  bigendian=no
+  # Kernel functions return which process continues, where they jump to
+  # it on other targets.  A function that forgets to, or one that is
+  # called through a pointer to a function with another result type,
+  # would only fail when the program runs: make both compile errors.
+  EXTRA_CFLAGS="$EXTRA_CFLAGS -Werror=return-type -Werror=cast-function-type-mismatch"
+  # position-independent code costs an indirection on every access to
+  # static data, and there is no shared library to put it in
+  CCSP_PIC_CFLAGS=""
   ;;
 # XXX: If you're resurrecting any of the entries below, some of this will need
 # to go into kroc.m4 rather than here.
@@ -680,10 +740,20 @@ fi
 EXTRA_DEFS="$EXTRA_CFLAGS $FRAMEPTR_CFLAGS $RMOX_CFLAGS -DSIGNAL_TYPE_SYSV"
 AC_SUBST(EXTRA_DEFS)
 AC_SUBST(EXTRA_LDFLAGS)
+AC_SUBST(CCSP_PIC_CFLAGS)
+
+# the kernel's own tests for WebAssembly are run by node.js; without it
+# "make check" skips them (the top-level configure says so)
+if test x$ccsp_wasm32 = xyes; then
+  AC_PATH_PROG([NODE], [node], [no])
+fi
+AC_SUBST(NODE)
+AM_CONDITIONAL([CCSP_HAVE_NODE], [test "x$NODE" != x && test "x$NODE" != xno])
 
 AM_CONDITIONAL([CCSP_AARCH64], [test x$ccsp_aarch64 = xyes])
 AM_CONDITIONAL([CCSP_X64], [test x$ccsp_x64 = xyes])
 AM_CONDITIONAL([CCSP_I386], [test x$ccsp_i386 = xyes])
+AM_CONDITIONAL([CCSP_WASM32], [test x$ccsp_wasm32 = xyes])
 AC_CONFIG_HEADERS([include/ccsp_config.h])
-AC_CONFIG_FILES([Makefile ccsp-1.6.pc common/Makefile include/Makefile include/arch/Makefile include/i386/Makefile include/aarch64/Makefile include/x64/Makefile kernel/Makefile utils/Makefile])
+AC_CONFIG_FILES([Makefile ccsp-1.6.pc common/Makefile include/Makefile include/arch/Makefile include/i386/Makefile include/aarch64/Makefile include/x64/Makefile include/wasm32/Makefile kernel/Makefile utils/Makefile tests/wasm32/Makefile])
 AC_OUTPUT

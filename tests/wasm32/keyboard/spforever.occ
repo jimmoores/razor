@@ -1,0 +1,17 @@
+--
+--	spforever.occ -- numbered lines without end, written with the host
+--	i/o library
+--
+#INCLUDE "hostio.module"
+
+PROC main (CHAN OF SP fs, ts)
+  INT n:
+  SEQ
+    n := 0
+    WHILE TRUE
+      SEQ
+        so.write.string (fs, ts, "line ")
+        so.write.int (fs, ts, n, 0)
+        so.write.string.nl (fs, ts, " of a program that never stops printing")
+        n := (n + 1) /\ #3FFFFFFF
+:

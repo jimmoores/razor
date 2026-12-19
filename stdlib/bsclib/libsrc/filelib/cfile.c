@@ -160,8 +160,14 @@ static int r_fcntl_cmd (int cmd)
 		case OCC_F_GETLK: cmd = F_GETLK; break;
 		case OCC_F_SETLK: cmd = F_SETLK; break;
 		case OCC_F_SETLKW: cmd = F_SETLKW; break;
+#ifdef F_SETOWN
 		case OCC_F_SETOWN: cmd = F_SETOWN; break;
 		case OCC_F_GETOWN: cmd = F_GETOWN; break;
+#else
+		/* this system (WASI) has no owner of a descriptor: give fcntl() a command it refuses */
+		case OCC_F_SETOWN:
+		case OCC_F_GETOWN: cmd = -1; break;
+#endif
 	}
 	return cmd;
 }

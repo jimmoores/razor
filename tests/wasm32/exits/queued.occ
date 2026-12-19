@@ -1,0 +1,11 @@
+--
+--	queued.occ -- the program ends while the screen and error processes
+--	still hold output that no newline has flushed
+--
+#INCLUDE "say.inc"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  SEQ
+    say ("line*npartial", scr!)
+    say ("err line*nerr partial", err!)
+:

@@ -1,0 +1,598 @@
+--
+--	call-chain.occ -- a call chain 80 PROCs deep: every PROC adds its own number
+--	before and after calling the next one, so that both the way down and
+--	every return are needed for the right sum.  The same chain is then
+--	run by 10 parallel processes that communicate at the bottom of it.
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+#INCLUDE "course.module"
+
+PROC p79 (VAL INT n, CHAN INT c!, INT r)
+  SEQ
+    c ! n
+    r := n
+:
+
+PROC p78 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p79 (n + 79, c!, t)
+    r := t + 79
+:
+
+PROC p77 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p78 (n + 78, c!, t)
+    r := t + 78
+:
+
+PROC p76 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p77 (n + 77, c!, t)
+    r := t + 77
+:
+
+PROC p75 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p76 (n + 76, c!, t)
+    r := t + 76
+:
+
+PROC p74 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p75 (n + 75, c!, t)
+    r := t + 75
+:
+
+PROC p73 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p74 (n + 74, c!, t)
+    r := t + 74
+:
+
+PROC p72 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p73 (n + 73, c!, t)
+    r := t + 73
+:
+
+PROC p71 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p72 (n + 72, c!, t)
+    r := t + 72
+:
+
+PROC p70 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p71 (n + 71, c!, t)
+    r := t + 71
+:
+
+PROC p69 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p70 (n + 70, c!, t)
+    r := t + 70
+:
+
+PROC p68 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p69 (n + 69, c!, t)
+    r := t + 69
+:
+
+PROC p67 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p68 (n + 68, c!, t)
+    r := t + 68
+:
+
+PROC p66 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p67 (n + 67, c!, t)
+    r := t + 67
+:
+
+PROC p65 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p66 (n + 66, c!, t)
+    r := t + 66
+:
+
+PROC p64 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p65 (n + 65, c!, t)
+    r := t + 65
+:
+
+PROC p63 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p64 (n + 64, c!, t)
+    r := t + 64
+:
+
+PROC p62 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p63 (n + 63, c!, t)
+    r := t + 63
+:
+
+PROC p61 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p62 (n + 62, c!, t)
+    r := t + 62
+:
+
+PROC p60 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p61 (n + 61, c!, t)
+    r := t + 61
+:
+
+PROC p59 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p60 (n + 60, c!, t)
+    r := t + 60
+:
+
+PROC p58 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p59 (n + 59, c!, t)
+    r := t + 59
+:
+
+PROC p57 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p58 (n + 58, c!, t)
+    r := t + 58
+:
+
+PROC p56 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p57 (n + 57, c!, t)
+    r := t + 57
+:
+
+PROC p55 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p56 (n + 56, c!, t)
+    r := t + 56
+:
+
+PROC p54 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p55 (n + 55, c!, t)
+    r := t + 55
+:
+
+PROC p53 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p54 (n + 54, c!, t)
+    r := t + 54
+:
+
+PROC p52 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p53 (n + 53, c!, t)
+    r := t + 53
+:
+
+PROC p51 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p52 (n + 52, c!, t)
+    r := t + 52
+:
+
+PROC p50 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p51 (n + 51, c!, t)
+    r := t + 51
+:
+
+PROC p49 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p50 (n + 50, c!, t)
+    r := t + 50
+:
+
+PROC p48 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p49 (n + 49, c!, t)
+    r := t + 49
+:
+
+PROC p47 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p48 (n + 48, c!, t)
+    r := t + 48
+:
+
+PROC p46 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p47 (n + 47, c!, t)
+    r := t + 47
+:
+
+PROC p45 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p46 (n + 46, c!, t)
+    r := t + 46
+:
+
+PROC p44 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p45 (n + 45, c!, t)
+    r := t + 45
+:
+
+PROC p43 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p44 (n + 44, c!, t)
+    r := t + 44
+:
+
+PROC p42 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p43 (n + 43, c!, t)
+    r := t + 43
+:
+
+PROC p41 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p42 (n + 42, c!, t)
+    r := t + 42
+:
+
+PROC p40 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p41 (n + 41, c!, t)
+    r := t + 41
+:
+
+PROC p39 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p40 (n + 40, c!, t)
+    r := t + 40
+:
+
+PROC p38 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p39 (n + 39, c!, t)
+    r := t + 39
+:
+
+PROC p37 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p38 (n + 38, c!, t)
+    r := t + 38
+:
+
+PROC p36 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p37 (n + 37, c!, t)
+    r := t + 37
+:
+
+PROC p35 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p36 (n + 36, c!, t)
+    r := t + 36
+:
+
+PROC p34 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p35 (n + 35, c!, t)
+    r := t + 35
+:
+
+PROC p33 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p34 (n + 34, c!, t)
+    r := t + 34
+:
+
+PROC p32 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p33 (n + 33, c!, t)
+    r := t + 33
+:
+
+PROC p31 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p32 (n + 32, c!, t)
+    r := t + 32
+:
+
+PROC p30 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p31 (n + 31, c!, t)
+    r := t + 31
+:
+
+PROC p29 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p30 (n + 30, c!, t)
+    r := t + 30
+:
+
+PROC p28 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p29 (n + 29, c!, t)
+    r := t + 29
+:
+
+PROC p27 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p28 (n + 28, c!, t)
+    r := t + 28
+:
+
+PROC p26 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p27 (n + 27, c!, t)
+    r := t + 27
+:
+
+PROC p25 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p26 (n + 26, c!, t)
+    r := t + 26
+:
+
+PROC p24 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p25 (n + 25, c!, t)
+    r := t + 25
+:
+
+PROC p23 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p24 (n + 24, c!, t)
+    r := t + 24
+:
+
+PROC p22 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p23 (n + 23, c!, t)
+    r := t + 23
+:
+
+PROC p21 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p22 (n + 22, c!, t)
+    r := t + 22
+:
+
+PROC p20 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p21 (n + 21, c!, t)
+    r := t + 21
+:
+
+PROC p19 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p20 (n + 20, c!, t)
+    r := t + 20
+:
+
+PROC p18 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p19 (n + 19, c!, t)
+    r := t + 19
+:
+
+PROC p17 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p18 (n + 18, c!, t)
+    r := t + 18
+:
+
+PROC p16 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p17 (n + 17, c!, t)
+    r := t + 17
+:
+
+PROC p15 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p16 (n + 16, c!, t)
+    r := t + 16
+:
+
+PROC p14 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p15 (n + 15, c!, t)
+    r := t + 15
+:
+
+PROC p13 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p14 (n + 14, c!, t)
+    r := t + 14
+:
+
+PROC p12 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p13 (n + 13, c!, t)
+    r := t + 13
+:
+
+PROC p11 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p12 (n + 12, c!, t)
+    r := t + 12
+:
+
+PROC p10 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p11 (n + 11, c!, t)
+    r := t + 11
+:
+
+PROC p9 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p10 (n + 10, c!, t)
+    r := t + 10
+:
+
+PROC p8 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p9 (n + 9, c!, t)
+    r := t + 9
+:
+
+PROC p7 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p8 (n + 8, c!, t)
+    r := t + 8
+:
+
+PROC p6 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p7 (n + 7, c!, t)
+    r := t + 7
+:
+
+PROC p5 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p6 (n + 6, c!, t)
+    r := t + 6
+:
+
+PROC p4 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p5 (n + 5, c!, t)
+    r := t + 5
+:
+
+PROC p3 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p4 (n + 4, c!, t)
+    r := t + 4
+:
+
+PROC p2 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p3 (n + 3, c!, t)
+    r := t + 3
+:
+
+PROC p1 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p2 (n + 2, c!, t)
+    r := t + 2
+:
+
+PROC p0 (VAL INT n, CHAN INT c!, INT r)
+  INT t:
+  SEQ
+    p1 (n + 1, c!, t)
+    r := t + 1
+:
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  [10]CHAN INT cs:
+  [10]INT rs, bs:
+  SEQ
+    PAR
+      PAR i = 0 FOR 10
+        p0 (i, cs[i]!, rs[i])
+      PAR i = 0 FOR 10
+        cs[i] ? bs[i]
+    SEQ i = 0 FOR 10
+      SEQ
+        out.int (bs[i], 0, scr!)
+        scr ! ' '
+        out.int (rs[i], 0, scr!)
+        scr ! '*n'
+:

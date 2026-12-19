@@ -1,0 +1,27 @@
+--
+--	oom.occ -- a recursion that keeps a 16 MiB mobile array at every level: no memory in the end
+--
+#INCLUDE "say.inc"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  REC PROC hold (VAL INT depth, CHAN BYTE scr!)
+    MOBILE []BYTE a:
+    SEQ
+      a := MOBILE [16 * (1024 * 1024)]BYTE
+      a[0] := 1
+      a[(SIZE a) - 1] := 1
+      IF
+        (depth /\ 15) = 0
+          SEQ
+            scr ! '.'
+            scr ! #FF
+        TRUE
+          SKIP
+      hold (depth + 1, scr!)
+  :
+  SEQ
+    say ("before*n", scr!)
+    settle ()
+    hold (0, scr!)
+    say ("after*n", scr!)
+:

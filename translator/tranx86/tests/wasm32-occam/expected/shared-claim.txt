@@ -1,0 +1,4 @@
+--- stdout
+4836
+--- stderr
+--- status 0

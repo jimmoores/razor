@@ -1,0 +1,12 @@
+# priority-channel (sched.c)
+args: priority-channel
+status: 0
+stdout:
+| L: has lowered its priority
+| H: c ? 7
+| L: after c ! 7
+| H: after d ! 8
+| L: d ? 8
+| H: after e ! 9
+| L: e ? 9
+| main: both have ended; priority 16 is the one at the start

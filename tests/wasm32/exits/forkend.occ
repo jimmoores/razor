@@ -1,0 +1,30 @@
+--
+--	forkend.occ -- the top-level process ends while FORKed processes still
+--	run: the program ends when the last of them has
+--
+#INCLUDE "say.inc"
+
+--* Write a digit and a newline to the shared screen.
+PROC digit (VAL BYTE ch, SHARED CHAN BYTE out!)
+  CLAIM out!
+    SEQ
+      out ! ch
+      out ! '*n'
+:
+
+PROC late (VAL INT n, SHARED CHAN BYTE out!)
+  TIMER tim:
+  INT t:
+  SEQ
+    tim ? t
+    tim ? AFTER t PLUS (n * 100000)
+    digit (BYTE ((INT '0') + n), out!)
+:
+
+PROC main (SHARED CHAN BYTE scr!)
+  SEQ
+    digit ('b', scr!)
+    FORK late (3, scr!)
+    FORK late (1, scr!)
+    digit ('e', scr!)
+:

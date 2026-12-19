@@ -1,0 +1,7 @@
+# error-halt-bseterr (error.c)
+args: error-halt-bseterr
+status: 1
+stdout:
+| 7: an error without details
+stderr:
+| KRoC: application error, stopped. (BSeterr)

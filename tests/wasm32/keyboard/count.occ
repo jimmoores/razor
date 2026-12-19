@@ -1,0 +1,22 @@
+--
+--	count.occ -- reads keys until a '$', then says how many there were
+--	and what their sum is
+--
+#INCLUDE "course.module"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  INT n, sum:
+  BYTE ch:
+  SEQ
+    n, sum := 0, 0
+    kyb ? ch
+    WHILE ch <> '$'
+      SEQ
+        n, sum := n + 1, sum PLUS (INT ch)
+        kyb ? ch
+    out.string ("n=", 0, scr!)
+    out.int (n, 0, scr!)
+    out.string (" sum=", 0, scr!)
+    out.int (sum, 0, scr!)
+    out.string ("*n", 0, scr!)
+:

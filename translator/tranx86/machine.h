@@ -27,6 +27,7 @@
 #define TARGET_POWERPC		0x4
 #define TARGET_X64		0x5
 #define TARGET_AARCH64		0x6
+#define TARGET_WASM32		0x7
 
 #define CLASS_UNKNOWN		0x0
 
@@ -50,6 +51,9 @@
 
 #define CLASS_X64		0x64
 #define CLASS_AARCH64		0xa64
+
+/* WebAssembly (32-bit): the translator writes C for this class, not assembler */
+#define CLASS_WASM32		0xa32
 
 #define OPTION_MMX		0x01
 #define OPTION_CMOVC		0x02

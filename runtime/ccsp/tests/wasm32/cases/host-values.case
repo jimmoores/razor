@@ -1,0 +1,11 @@
+# host-values (sched.c)
+args: host-values
+status: 0
+stdout:
+| host: before the kernel is started: the delay until the first timeout is INT_MAX: yes
+| host: before the kernel is started: the scheduler waits for no event: yes
+| main: no timeout is pending: the delay until the first is INT_MAX: yes
+| main: no call is parked: the scheduler waits for no event: yes
+| main: a timeout 50000 microseconds ahead is pending: the delay is that or less: yes
+| other: the timeout has come: the delay until the first is INT_MAX again: yes
+| main: both have ended

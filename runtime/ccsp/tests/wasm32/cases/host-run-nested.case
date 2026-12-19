@@ -1,0 +1,7 @@
+# host-run-nested (sched.c)
+args: host-run-nested
+status: 1
+stdout:
+| main: calls ccsp_wasm_run ()
+stderr:
+| KRoC: ccsp_wasm_run () called from inside the running program.

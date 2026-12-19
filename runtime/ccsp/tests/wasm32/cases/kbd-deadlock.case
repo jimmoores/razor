@@ -1,0 +1,10 @@
+# kbd-deadlock (bcall.c)
+args: kbd-deadlock
+status: 2
+stdout:
+| main: c ? x, and nobody sends
+| host: the function of the keyboard call has been called 1 times
+| host: has been asked to wait 0 times
+stderr:
+|
+| KRoC: program deadlocked (no processes to run)

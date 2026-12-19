@@ -1,0 +1,42 @@
+Tests of the WebAssembly (wasm32) target with whole programs
+===========================================================
+
+The tests of this directory build occam programs with the tools of a cross
+build tree (configured with --target=wasm32-unknown-wasi) and run them in
+every host a program of this target can run in:
+
+  launcher   the script the compiler driver writes beside the module: node
+             and the Razor host (runtime/wasmhost)
+  node:wasi  the module as a plain WASI command under node's own WASI
+  wasmtime   the same under wasmtime, when there is one
+  page       the page that "razor --html" packs, in headless Chrome, when
+             there is one
+
+"make check" runs them (only when the target is wasm32); "make
+installcheck" runs installed.py, which uses the installed tools alone.
+A test can be started by hand as well: see the head of wasmtest.py for
+the options, and the head of each test for what it takes.
+
+Each test prints one line for every check (PASS, FAIL, SKIP) and a last
+line that counts them.  Its scratch files stay in work/<test>/ until the
+next run, with the output of every build (*.log) and of every run (*.out,
+*.err).
+
+Without wasmtime or without Chrome the checks that need them are reported
+as skipped; RAZOR_TEST_STRICT=1 makes a skipped check a failure.  Chrome is
+looked for in the usual places; CHROME names another one.  wasmtime is
+looked for when the tree is configured (WASMTIME=... to configure, or
+RAZOR_TEST_WASMTIME=... to "make check", names another one).  Without node
+nothing can be run and every test is reported as skipped; node is the one
+that was found when the tree was configured, or the one RAZOR_NODE names
+(as for the launchers themselves).
+
+Where the expected output of a program is that of a native program, the
+native program was built from the same source with an unmodified native
+toolchain; where this target has nothing native to copy, the test says so
+in its head.
+
+Some of the tests measure time (that a wait takes as long as it says, that
+a waiting program uses no processor).  Their limits are generous, but a
+machine that is busy with other work can still make one fail: run it again
+alone before believing it.

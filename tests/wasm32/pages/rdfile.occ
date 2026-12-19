@@ -1,0 +1,30 @@
+--
+--	rdfile.occ -- reads the first line of data.txt and tries to write a file
+--
+#INCLUDE "hostio.module"
+
+PROC main (CHAN OF SP fs, ts)
+  INT32 stream:
+  BYTE result:
+  SEQ
+    so.open (fs, ts, "data.txt", spt.text, spm.input, stream, result)
+    IF
+      result = spr.ok
+        [80]BYTE line:
+        INT len:
+        SEQ
+          so.gets (fs, ts, stream, len, line, result)
+          so.write.string (fs, ts, "read: [")
+          so.write.string (fs, ts, [line FOR len])
+          so.write.string.nl (fs, ts, "]")
+          so.close (fs, ts, stream, result)
+      TRUE
+        so.write.string.nl (fs, ts, "cannot open data.txt")
+    so.open (fs, ts, "new.txt", spt.text, spm.output, stream, result)
+    IF
+      result = spr.ok
+        so.write.string.nl (fs, ts, "new.txt opened for writing")
+      TRUE
+        so.write.string.nl (fs, ts, "cannot write new.txt")
+    so.exit (fs, ts, sps.success)
+:

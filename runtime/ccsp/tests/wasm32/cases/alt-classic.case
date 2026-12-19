@@ -1,0 +1,10 @@
+# alt-classic (alt.c)
+args: alt-classic
+status: 0
+stdout:
+| drv: a ! 7
+| alt: a ? 7
+| drv: b ! 8
+| alt: b ? 8
+| drv: done
+| main: both have ended

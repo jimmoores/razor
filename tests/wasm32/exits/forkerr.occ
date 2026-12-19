@@ -1,0 +1,31 @@
+--
+--	forkerr.occ -- a FORKed process stops with an error after the
+--	top-level process has ended
+--
+#INCLUDE "say.inc"
+
+--* Write a digit and a newline to the shared screen.
+PROC digit (VAL BYTE ch, SHARED CHAN BYTE out!)
+  CLAIM out!
+    SEQ
+      out ! ch
+      out ! '*n'
+:
+
+PROC late (VAL INT n, SHARED CHAN BYTE out!)
+  TIMER tim:
+  INT t:
+  SEQ
+    tim ? t
+    tim ? AFTER t PLUS (n * 100000)
+    digit (BYTE ((INT '0') + n), out!)
+    settle ()
+    STOP
+:
+
+PROC main (SHARED CHAN BYTE scr!)
+  SEQ
+    digit ('b', scr!)
+    FORK late (2, scr!)
+    digit ('e', scr!)
+:

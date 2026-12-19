@@ -1,0 +1,8 @@
+# affinity (sched.c)
+args: affinity
+status: 0
+stdout:
+| main: affinity 0
+| main: affinity 0
+| main: affinity 1
+| main: affinity 0

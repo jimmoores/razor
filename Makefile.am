@@ -28,6 +28,7 @@ EXTRA_DIST = \
 aclocaldir = $(prefix)/share/aclocal
 dist_aclocal_DATA = \
 	m4/kroc.m4 \
+	m4/occam-c-dialect.m4 \
 	m4/occam-mysql.m4 \
 	m4/occam-opengl.m4 \
 	m4/occam-pkg.m4 \

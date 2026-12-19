@@ -1,0 +1,92 @@
+--
+--	second-names-use.occ -- second names across modules: second names of
+--	second names, used in parallel, forked, and as the top-level PROC (a
+--	second name of a second name of a PROC of another module).  Uses
+--	second-names-lib.occ.
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+#INCLUDE "course.module"
+#USE "second-names-lib.tce"
+
+PROC twice (VAL INT n, CHAN BYTE out!)
+  SEQ
+    base.again (n, out!)
+    base.again (n + 1, out!)
+:
+
+PROC twice.again (VAL INT n, CHAN BYTE out!)
+  twice (n, out!)
+:
+
+INLINE PROC in.line (VAL INT n, CHAN BYTE out!)
+  base (n * 2, out!)
+:
+
+--  the body is a call of an INLINE PROC
+PROC not.again (VAL INT n, CHAN BYTE out!)
+  in.line (n, out!)
+:
+
+PROC shout (VAL INT n, SHARED CHAN BYTE out!)
+  CLAIM out!
+    out ! BYTE ((n / 10) + (INT '0'))
+:
+
+PROC shout.again (VAL INT n, SHARED CHAN BYTE out!)
+  shout (n, out!)
+:
+
+PROC user (CHAN BYTE kyb?, scr!, err!)
+  SEQ
+    num.again (5, 4, scr!)
+    scr ! '*n'
+    twice.again (20, scr!)
+    not.again (50, scr!)
+    big.again (2, scr!)
+    CHAN BYTE c:
+    PAR
+      SEQ
+        base.again (1, c!)
+        twice.again (2, c!)
+      SEQ i = 0 FOR 6
+        BYTE x:
+        SEQ
+          c ? x
+          scr ! x
+    SHARED! CHAN BYTE sh:
+    PAR
+      FORKING
+        SEQ
+          FORK shout.again (30, sh!)
+          FORK shout.again (40, sh!)
+      BYTE a, b:
+      SEQ
+        sh ? a
+        sh ? b
+        scr ! a
+        scr ! b
+        scr ! '*n'
+    lib.main.again (kyb?, scr!, err!)
+:
+
+PROC user.again (CHAN BYTE kyb?, scr!, err!)
+  user (kyb?, scr!, err!)
+:
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  user.again (kyb?, scr!, err!)
+:

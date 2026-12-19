@@ -1,0 +1,8 @@
+# timer-alt-timeout (timer.c)
+args: timer-alt-timeout
+status: 0
+stdout:
+| talt: neither guard is ready, both are wanted: yes
+| talt: timeout; its time has come: yes
+| main: the channel word is 0
+| host: has slept: yes

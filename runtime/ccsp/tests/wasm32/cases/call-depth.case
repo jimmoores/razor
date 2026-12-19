@@ -1,0 +1,5 @@
+# call-depth (par.c)
+args: call-depth
+status: 0
+stdout:
+| main: 200 calls deep (64 of them direct), sum = 20100

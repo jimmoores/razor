@@ -1,0 +1,7 @@
+--- stdout
+depth 10 sum 31
+depth 1000 sum 3500
+depth 100000 sum 350000
+fib 24 = 46368
+--- stderr
+--- status 0

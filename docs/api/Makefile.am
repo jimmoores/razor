@@ -13,12 +13,18 @@ if OCCAMDOC_ENABLED
 all-local: output.stamp
 endif
 
+if DOC_WEB
+docskip =
+else
+docskip = -path '*/stdlib/web/libsrc' -prune -or
+endif
+
 output.stamp:
-	-$(OCCAMDOC) -v -f html -d output `find $(docsrc) -name '*.occ' -or -name '*.inc'`
+	-$(OCCAMDOC) -v -f html -d output `find $(docsrc) $(docskip) \( -name '*.occ' -or -name '*.inc' \) -print`
 	touch output.stamp
 
 if OCCAMDOC_ENABLED
-apidir = $(prefix)/share/razor/doc/api
+apidir = $(prefix)/share/razor/doc/$(KROC_TARGET_PREFIX)api
 install-data-local:
 	@$(mkdir_p) $(DESTDIR)$(apidir)
 	@cd output && for f in *; do \

@@ -1,0 +1,10 @@
+# fork-sync-last (mobile.c)
+args: fork-sync-last
+status: 0
+stdout:
+| main: the array has moved to the process to be forked: yes
+| forked 1: starts
+| forked 1: has been given an array of 3 elements, the first is 31
+| forked 1: ends
+| main: the forked process has ended; the end of the FORKING block
+| main: continues at once: yes

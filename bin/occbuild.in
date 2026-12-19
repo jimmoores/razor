@@ -361,6 +361,22 @@ def get_install_dir(default, default_suffix):
 
 	return destdir + dir
 
+def set_wasm_runner():
+	"""Make the launcher scripts of WebAssembly programs run them with the
+	host in the build tree: left alone they call the installed runner,
+	which need not exist yet."""
+
+	if in_tree is None or os.getenv("RAZOR_WASM_RUNNER") is not None:
+		return
+	node = os.getenv("RAZOR_NODE", "@NODE@")
+	if node == "no":
+		# The runner of the build tree says what is missing, and ends
+		# with the status that makes a test of "make check" one that
+		# was not run.
+		os.putenv("RAZOR_WASM_RUNNER", "%s/bin/razor-wasm-run" % in_tree)
+	else:
+		os.putenv("RAZOR_WASM_RUNNER", "%s %s/runtime/wasmhost/razor-node.mjs" % (node, in_tree))
+
 def get_uselibs(etc_file):
 	"""Extract all the USELIB comments from a .etc file."""
 	# Need to pass architecture flag to tranx86 for comment extraction
@@ -609,6 +625,61 @@ class RazorToolchain(Toolchain):
 	
 	def update_patterns(self, patterns):
 		pass
+#}}}
+#{{{  class RazorWasmToolchain
+class RazorWasmToolchain(RazorToolchain):
+	"""The Razor toolchain with WebAssembly as its target.  A program is
+	two files: the module, PROGRAM.wasm, and a launcher script, PROGRAM, that
+	runs it (as the Transterpreter toolchain has PROGRAM.tbc and a wrapper).
+	The driver writes both."""
+
+	def run(self, program, args):
+		set_wasm_runner()
+		RazorToolchain.run(self, program, args)
+
+	def install(self, file):
+		RazorToolchain.install(self, file)
+		(base, ext) = split_ext(file)
+		if ext == "":
+			install(file + ".wasm", get_install_dir("@KROC_ARCHBINDIR@", "/bin"))
+
+	def install_examples(self, package, file):
+		RazorToolchain.install_examples(self, package, file)
+		examplesdir = "%s/%s" % (get_install_dir("@KROC_EXAMPLESDIR@", "/lib/razor/" + target_prefix + "examples"), package)
+		(base, ext) = split_ext(file)
+		if ext == "":
+			install(file + ".wasm", examplesdir)
+			# The page of a program that was built with one (razor
+			# --html), which needs nothing but itself.
+			install(file + ".html", examplesdir)
+
+	def clean(self, file):
+		RazorToolchain.clean(self, file)
+		(base, ext) = split_ext(file)
+		if ext == "tce":
+			delete(base + ".tce.c")
+		elif ext == "":
+			delete(file + ".wasm")
+			if self.packed_page(file + ".html"):
+				delete(file + ".html")
+
+	def packed_page(self, file):
+		"""Whether file is a page that razor-pack.mjs wrote (razor --html).
+		The driver knows such a page by the packer's note in its first
+		lines, and so does this: any other PROGRAM.html is the
+		programmer's, and stays."""
+		note = "a Razor WebAssembly program and its host in one page, written by razor-pack.mjs"
+		try:
+			with open(file, encoding="utf-8", errors="replace") as f:
+				for i in range(100):
+					line = f.readline()
+					if note in line:
+						return True
+					if line == "":
+						break
+		except (IOError, OSError):
+			pass
+		return False
 #}}}
 #{{{  class TVMToolchain
 class TVMToolchain(Toolchain):
@@ -955,6 +1026,9 @@ toolchains = {
 	"tock": TockToolchain,
 	"tvm": TVMToolchain,
 	}
+if target_cpu == "wasm32":
+	toolchains["kroc"] = RazorWasmToolchain
+	toolchains["razor"] = RazorWasmToolchain
 #}}}
 
 #{{{  usage
@@ -1209,6 +1283,9 @@ def main(args):
 			linker_opts.extend(["-arch", "i386", 
 				"-mmacosx-version-min=10.4"])
 	elif target_cpu.startswith("avr"):
+		build_shared = False
+	elif target_cpu == "wasm32":
+		# programs are linked with the static libraries
 		build_shared = False
 
 	toolchain.update_patterns(patterns)

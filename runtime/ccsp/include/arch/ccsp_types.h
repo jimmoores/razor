@@ -13,4 +13,8 @@
 #include <x64/ccsp_types.h>
 #endif
 
+#ifdef TARGET_CPU_WASM32
+#include <wasm32/ccsp_types.h>
+#endif
+
 #endif /* !_ARCH_CCSP_TYPES_H */

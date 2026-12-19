@@ -13,4 +13,8 @@
 #include <x64/timer.h>
 #endif
 
+#ifdef TARGET_CPU_WASM32
+#include <wasm32/timer.h>
+#endif
+
 #endif /* !_ARCH_TIMER_H */

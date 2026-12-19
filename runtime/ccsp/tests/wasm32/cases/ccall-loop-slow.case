@@ -1,0 +1,11 @@
+# ccall-loop-slow (bcall.c)
+args: ccall-loop-slow
+status: 0
+stdout:
+| main: cheap ticks for 50000 microseconds
+| main: 40 calls of C.busy (0), then another process calls C.busy (20000)
+| slow: C.busy (20000) for 300000 microseconds
+| main: after 40 calls of C.busy (0) the kernel is told after every few calls again: yes
+| main: the calls have been made: yes
+| main: no call of ccsp_wasm_run () since the cheap ticks has taken 100000 microseconds or more: yes
+| host: has not been asked to wait: yes

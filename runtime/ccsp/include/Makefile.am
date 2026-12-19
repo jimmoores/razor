@@ -5,7 +5,7 @@ AUTOMAKE_OPTIONS=foreign
 SCHED_SOURCE = $(top_srcdir)/kernel/sched.c
 MAKE_HEADER = $(top_srcdir)/utils/make-header.py
 
-SUBDIRS = arch i386 aarch64 x64
+SUBDIRS = arch i386 aarch64 x64 wasm32
 
 razorincludedir = $(includedir)/razor
 
@@ -27,6 +27,14 @@ razorinclude_HEADERS = \
 	process_desc.h \
 	typedesc.h \
 	ukcthreads_types.h
+
+# The interface between the kernel and the code generated for WebAssembly.
+if CCSP_WASM32
+razorinclude_HEADERS += \
+	ccsp_wasm.h \
+	occam_wasm.h \
+	occam_wasm_ops.h
+endif
 
 # Provided private headers.
 noinst_HEADERS = \

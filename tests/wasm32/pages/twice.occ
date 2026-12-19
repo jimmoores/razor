@@ -1,0 +1,14 @@
+--
+--	twice.occ -- says "start", waits a second and says "end"
+--
+#INCLUDE "course.module"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  TIMER tim:
+  INT t:
+  SEQ
+    out.string ("start*n", 0, scr!)
+    tim ? t
+    tim ? AFTER t PLUS 1000000
+    out.string ("end*n", 0, scr!)
+:

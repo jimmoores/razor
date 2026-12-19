@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+#
+#	check-count -- run one CG test and judge it by what it reports
+#	Copyright (C) 2026 The Razor developers
+#
+#	This program is free software; you can redistribute it and/or modify
+#	it under the terms of the GNU General Public License as published by
+#	the Free Software Foundation; either version 2 of the License, or
+#	(at your option) any later version.
+#
+#	This program is distributed in the hope that it will be useful,
+#	but WITHOUT ANY WARRANTY; without even the implied warranty of
+#	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#	GNU General Public License for more details.
+#
+#	You should have received a copy of the GNU General Public License
+#	along with this program; if not, write to the Free Software
+#	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+#
+
+"""Usage: check-count [--word-size BYTES] [--timeout SECONDS] EXPECTED-COUNTS PROGRAM [ARGUMENT ...]
+
+A CG test exits with status 0 whether its checks came out right or not, and
+says "Passed" whatever number of them it made.  This runs PROGRAM (a CG test;
+its name without the directory is the name of the test) and passes it only if
+it reports the number of checks that the file EXPECTED-COUNTS gives for the
+test, in the column for a target whose words have BYTES bytes (4 or 8), and
+exits with status 0 before SECONDS seconds are over.  What the test prints
+is passed on, followed by a line that says what was found.
+
+The exit status is one that Automake's test driver understands, so this can
+be the LOG_COMPILER of the tests:
+
+   0  the test passed
+   1  the test failed; for a test that EXPECTED-COUNTS says is known to
+      fail, it failed in just the way that is known (put such a test into
+      XFAIL_TESTS)
+  77  the test was not run: PROGRAM ended with this status without a
+      report (as the launcher of a WebAssembly program does on a machine
+      that has nothing to run it with)
+  99  the test cannot be judged (it is not in EXPECTED-COUNTS, it cannot be
+      run), or a test that is known to fail did something else
+"""
+
+import sys, os, re, argparse, signal, subprocess
+
+PASSED = 0
+FAILED = 1
+SKIPPED = 77
+HARD_ERROR = 99
+
+passed_re = re.compile(r"^\^\^\^ Passed : .*: All (\d+) tests passed OK$")
+failed_re = re.compile(r"^\^\^\^ Failed : .*: (\d+) errors detected, (\d+) tests passed OK$")
+known_failure_re = re.compile(r"^(\d+)-errors-(\d+)-passed$")
+
+def say(name, *s):
+	sys.stdout.write("check-count: %s: %s\n" % (name, "".join(map(str, s))))
+	sys.stdout.flush()
+
+def read_expected(fn, name, word_size):
+	"""Return what the test called name has to report: ("pass", 0, checks)
+	or ("fail", errors, passes)."""
+
+	column = {4: 1, 8: 2}[word_size]
+	found = None
+	f = open(fn)
+	for (num, line) in enumerate(f, 1):
+		fields = line.split("#")[0].split()
+		if fields == []:
+			continue
+		if len(fields) != 3:
+			raise ValueError("%s:%d: expected a test and two entries" % (fn, num))
+		if fields[0] != name:
+			continue
+		if found is not None:
+			raise ValueError("%s:%d: %s is listed twice" % (fn, num, name))
+		entry = fields[column]
+		m = known_failure_re.match(entry)
+		if m:
+			found = ("fail", int(m.group(1)), int(m.group(2)))
+		elif entry.isdigit():
+			found = ("pass", 0, int(entry))
+		else:
+			raise ValueError("%s:%d: cannot understand \"%s\"" % (fn, num, entry))
+	f.close()
+	if found is None:
+		raise ValueError("%s: nothing is known about %s" % (fn, name))
+	return found
+
+def run_test(cmd, timeout):
+	"""Run a test with nothing to read.  Return what it wrote (to standard
+	output and standard error, as bytes) and its exit status, None if it
+	had to be killed after timeout seconds."""
+
+	# A group of its own, so that whatever the test started goes with it.
+	proc = subprocess.Popen(cmd, stdin = subprocess.DEVNULL,
+	                        stdout = subprocess.PIPE, stderr = subprocess.STDOUT,
+	                        start_new_session = True)
+	def kill():
+		try:
+			os.killpg(proc.pid, signal.SIGKILL)
+		except OSError:
+			pass
+	try:
+		(output, _) = proc.communicate(timeout = timeout)
+		status = proc.returncode
+	except subprocess.TimeoutExpired:
+		kill()
+		(output, _) = proc.communicate()
+		status = None
+	except:
+		kill()
+		raise
+	return (output, status)
+
+def find_reports(output):
+	"""Return the reports in what a test wrote: ("pass", 0, checks) for a
+	"Passed" line and ("fail", errors, passes) for a "Failed" line."""
+
+	reports = []
+	for line in output.decode("latin-1").split("\n"):
+		line = line.rstrip("\r")
+		m = passed_re.match(line)
+		if m:
+			reports.append(("pass", 0, int(m.group(1))))
+		m = failed_re.match(line)
+		if m:
+			reports.append(("fail", int(m.group(1)), int(m.group(2))))
+	return reports
+
+def describe(report):
+	(kind, errors, passes) = report
+	if kind == "pass":
+		return "\"All %d tests passed OK\"" % passes
+	else:
+		return "\"%d errors detected, %d tests passed OK\"" % (errors, passes)
+
+def describe_status(status):
+	if status < 0:
+		return "killed by signal %d" % -status
+	else:
+		return "exit status %d" % status
+
+def main():
+	parser = argparse.ArgumentParser(usage = "%(prog)s [--word-size BYTES] [--timeout SECONDS] EXPECTED-COUNTS PROGRAM [ARGUMENT ...]",
+	                                 description = "Run one CG test and judge it by the number of checks it reports.")
+	parser.add_argument("--word-size", type = int, choices = [4, 8], default = 4, metavar = "BYTES",
+	                    help = "size of a word on the target of the test: 4 (default) or 8")
+	parser.add_argument("--timeout", type = float, default = 30.0, metavar = "SECONDS",
+	                    help = "give up on the test after this many seconds (default: 30)")
+	parser.add_argument("expected", metavar = "EXPECTED-COUNTS",
+	                    help = "file that says what each test has to report")
+	parser.add_argument("program", metavar = "PROGRAM", help = "the test")
+	parser.add_argument("arguments", metavar = "ARGUMENT", nargs = argparse.REMAINDER,
+	                    help = "arguments for the test")
+	args = parser.parse_args()
+
+	name = os.path.basename(args.program)
+
+	try:
+		expected = read_expected(args.expected, name, args.word_size)
+	except (OSError, ValueError) as e:
+		say(name, "ERROR: ", e)
+		return HARD_ERROR
+	known_to_fail = (expected[0] == "fail")
+
+	try:
+		(output, status) = run_test([args.program] + args.arguments, args.timeout)
+	except OSError as e:
+		say(name, "ERROR: cannot run ", args.program, ": ", e)
+		return HARD_ERROR
+
+	sys.stdout.flush()
+	sys.stdout.buffer.write(output)
+	if output != b"" and not output.endswith(b"\n"):
+		sys.stdout.buffer.write(b"\n")
+	sys.stdout.buffer.flush()
+
+	# What happened, and whether that is a pass.
+	reports = find_reports(output)
+	if status == SKIPPED and reports == []:
+		say(name, "not run: exit status %d and no report of its checks" % status)
+		return SKIPPED
+	if status is None:
+		found = "no end after %g seconds (killed)" % args.timeout
+		if reports != []:
+			found += ", having reported " + describe(reports[-1])
+		ok = False
+	elif len(reports) != 1:
+		if reports == []:
+			found = "no report of its checks"
+		else:
+			found = "%d reports of its checks" % len(reports)
+		found += ", " + describe_status(status)
+		ok = False
+	else:
+		found = describe(reports[0]) + ", " + describe_status(status)
+		if known_to_fail:
+			# It passes if it makes all its checks after all.
+			all_checks = ("pass", 0, expected[1] + expected[2])
+		else:
+			all_checks = expected
+		ok = (reports[0] == all_checks and status == 0)
+
+	if ok and not known_to_fail:
+		say(name, "ok: ", found)
+		return PASSED
+	elif ok:
+		say(name, "PASSED, but is listed as known to fail with ", describe(expected), ": ", found)
+		return PASSED
+	elif not known_to_fail:
+		say(name, "FAILED: ", found, "; expected ", describe(expected), ", exit status 0")
+		return FAILED
+	elif status is not None and reports == [expected]:
+		say(name, "failed in the way that is known: ", found)
+		return FAILED
+	else:
+		say(name, "ERROR: ", found, "; this test is known to fail, but with ", describe(expected))
+		return HARD_ERROR
+
+if __name__ == "__main__":
+	sys.exit(main())

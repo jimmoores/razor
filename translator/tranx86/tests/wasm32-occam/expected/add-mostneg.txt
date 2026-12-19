@@ -1,0 +1,17 @@
+=== input a
+--- stdout
+--- stderr
+KRoC: application error, stopped. (BNSeterr)
+--- status 1
+=== input b
+--- stdout
+x = 0
+(MOSTNEG INT) + x = -2147483648
+--- stderr
+--- status 0
+=== input c
+--- stdout
+x = 1
+(MOSTNEG INT) + x = -2147483647
+--- stderr
+--- status 0

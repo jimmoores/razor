@@ -13,4 +13,8 @@
 #include <x64/alignment.h>
 #endif
 
+#ifdef TARGET_CPU_WASM32
+#include <wasm32/alignment.h>
+#endif
+
 #endif /* _ARCH_ALIGNMENT_H */

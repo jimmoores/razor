@@ -1,0 +1,259 @@
+--
+--	errors.occ -- one run-time error per run
+--	Copyright (C) 2026 The Razor developers
+--
+--	The first character of standard input chooses the error:
+--	  a  INT overflow in +            b  in -             c  in *
+--	  d  INT division by zero         e  REM by zero      f  MOSTNEG / -1
+--	  g  MOSTNEG REM -1 (an error as well)
+--	  h  array index too big          i  array index negative
+--	  j  CASE with no matching option k  IF with no true guard
+--	  l  STOP                         m  BYTE of 256      n  INT16 of 40000
+--	  o  INT ROUND of 1.0E+20          p  INT of an INT64 that does not fit
+--	  q  REAL32 overflow              r  REAL64 division by zero
+--	  s  REAL32 0.0 / 0.0             t  CAUSEERROR ()
+--	  u  shift by 32 (no error: 0)    v  shift by 33      w  shift by -1
+--	  x  INT64 overflow in +          y  INT64 division by zero
+--	  z  array segment too long       A  replicator with a negative count
+--	  B  INT64 ROUND of 1.0E+30        C  assignment of arrays of unequal sizes
+--	  D  an undefined MOBILE          E  INT64 MOSTNEG / -1
+--	  F  INT TRUNC of a not-a-number  G  REAL64 overflow
+--	  H  INT16 overflow in +          I  BYTE overflow in +
+--	  J  ASSERT (FALSE at run time)   K  REAL32 underflow (no error unless asked for)
+--	  L  INT overflow in unary minus  M  INT64 overflow in *
+--	  N  array index too big in a PAR branch (the other branch goes on)
+--
+--	Every case prints "before" first and, if no error stopped it,
+--	its result and "after".
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+#INCLUDE "course.module"
+
+PROC say (VAL []BYTE s, CHAN BYTE out!)
+  SEQ
+    out.string (s, 0, out!)
+    out ! '*n'
+:
+
+PROC num (VAL []BYTE s, VAL INT n, CHAN BYTE out!)
+  SEQ
+    out.string (s, 0, out!)
+    out.int (n, 0, out!)
+    out ! '*n'
+:
+
+PROC hex (VAL []BYTE s, VAL INT n, CHAN BYTE out!)
+  SEQ
+    out.string (s, 0, out!)
+    out.hex (n, 0, out!)
+    out ! '*n'
+:
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  BYTE ch:
+  INT zero, one, big, r:
+  [10]INT a:
+  SEQ
+    kyb ? ch
+    --  values the compiler cannot know
+    zero := (INT ch) - (INT ch)
+    one := zero + 1
+    big := (MOSTPOS INT) - zero
+    SEQ i = 0 FOR SIZE a
+      a[i] := i + zero
+    r := 0
+    say ("before", scr!)
+    CASE ch
+      'a'
+        r := big + one
+      'b'
+        r := (MOSTNEG INT) - one
+      'c'
+        r := big * (one + one)
+      'd'
+        r := one / zero
+      'e'
+        r := one \ zero
+      'f'
+        r := ((-2147483647) - one) / (zero - one)
+      'g'
+        r := ((-2147483647) - one) \ (zero - one)
+      'h'
+        r := a[one + 9]
+      'i'
+        r := a[zero - 1]
+      'j'
+        CASE one + 6
+          1
+            r := 1
+          2, 3
+            r := 2
+      'k'
+        IF
+          one = 2
+            r := 1
+          one > 3
+            r := 2
+      'l'
+        STOP
+      'm'
+        BYTE b:
+        SEQ
+          b := BYTE (one + 255)
+          r := INT b
+      'n'
+        INT16 s:
+        SEQ
+          s := INT16 (one + 39999)
+          r := INT s
+      'o'
+        REAL32 x:
+        SEQ
+          x := 1.0E+20
+          x := x * (REAL32 ROUND one)
+          r := INT ROUND x
+      'p'
+        INT64 l:
+        SEQ
+          l := (INT64 big) + (INT64 one)
+          r := INT l
+      'q'
+        REAL32 x:
+        SEQ
+          x := 3.0E+38
+          x := x * (REAL32 ROUND (one + 9))
+          VAL INT w RETYPES x:
+          r := w
+      'r'
+        REAL64 x:
+        SEQ
+          x := (REAL64 ROUND one) / (REAL64 ROUND zero)
+          VAL [2]INT w RETYPES x:
+          r := w[1]
+      's'
+        REAL32 x:
+        SEQ
+          x := (REAL32 ROUND zero) / (REAL32 ROUND zero)
+          VAL INT w RETYPES x:
+          r := w /\ #7F800000
+      't'
+        CAUSEERROR ()
+      'u'
+        r := (one + 4) << (zero + 32)
+      'v'
+        r := (one + 4) << (zero + 33)
+      'w'
+        r := (one + 4) << (zero - 1)
+      'x'
+        INT64 l:
+        SEQ
+          l := (MOSTPOS INT64) - (INT64 zero)
+          l := l + (INT64 one)
+          r := INT (l /\ #FF)
+      'y'
+        INT64 l:
+        SEQ
+          l := (INT64 one) / (INT64 zero)
+          r := INT l
+      'z'
+        VAL []INT part IS [a FROM one + 4 FOR one + 5]:
+        r := part[0]
+      'A'
+        SEQ i = 0 FOR zero - 2
+          r := r + i
+      'B'
+        REAL64 x:
+        INT64 l:
+        SEQ
+          x := 1.0E+30
+          x := x * (REAL64 ROUND one)
+          l := INT64 ROUND x
+          r := INT (l /\ #FF)
+      'C'
+        [5]INT c:
+        SEQ
+          [c FROM 0 FOR one + 3] := [a FROM 0 FOR one + 2]
+          r := c[0]
+      'D'
+        MOBILE []INT m:
+        SEQ
+          IF
+            one = 2
+              m := MOBILE [4]INT
+            TRUE
+              SKIP
+          r := m[zero]
+      'E'
+        INT64 l:
+        SEQ
+          l := ((-9223372036854775807 (INT64)) - (INT64 one)) / (INT64 (zero - one))
+          r := INT (l /\ #FF)
+      'F'
+        REAL32 x:
+        SEQ
+          x := (REAL32 ROUND zero) / (REAL32 ROUND zero)
+          r := INT TRUNC x
+      'G'
+        REAL64 x:
+        SEQ
+          x := 1.0E+308
+          x := x * (REAL64 ROUND (one + 9))
+          VAL [2]INT w RETYPES x:
+          r := w[1]
+      'H'
+        INT16 s:
+        SEQ
+          s := INT16 (one + 32766)
+          s := s + (INT16 one)
+          r := INT s
+      'I'
+        BYTE b:
+        SEQ
+          b := BYTE (one + 254)
+          b := b + (BYTE one)
+          r := INT b
+      'J'
+        ASSERT (one = 2)
+      'K'
+        REAL32 x:
+        SEQ
+          x := 1.0E-30
+          x := x * x
+          VAL INT w RETYPES x:
+          r := w
+      'L'
+        r := -((-2147483647) - one)
+      'M'
+        INT64 l:
+        SEQ
+          l := (MOSTPOS INT64) - (INT64 zero)
+          l := l * (INT64 (one + one))
+          r := INT (l /\ #FF)
+      'N'
+        CHAN INT c:
+        PAR
+          SEQ
+            c ! one
+            r := a[one + 9]
+          INT v:
+          SEQ
+            c ? v
+            num ("the other branch got ", v, scr!)
+      ELSE
+        say ("no such case", scr!)
+    hex ("result ", r, scr!)
+    say ("after", scr!)
+:

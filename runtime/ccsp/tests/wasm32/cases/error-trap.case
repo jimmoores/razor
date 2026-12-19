@@ -1,0 +1,18 @@
+# error-trap (error.c)
+# (the addresses in the dump depend on how the program was linked)
+args: error-trap
+status: 0
+stdout:
+| main: the trap has given back its three values: yes
+stderr:
+| KRoC: ** TRAP **
+~ \tWptr  0x[0-9a-f]{16}    raddr 0x0{16}
+~ \tFptr  0x0{16}    Bptr  0x0{16}
+~ \tAreg  0x0{13}111    Iptr  0x[0-9a-f]{16}
+~ \tBreg  0x0{13}222    Creg  0x0{13}333
+~ \tWptr\[6 \] @ \(0x[0-9a-f]{16}\) = 0x[0-9a-f]{16}\tWptr\[5 \] @ \(0x[0-9a-f]{16}\) = 0x[0-9a-f]{16}
+~ \tWptr\[4 \] @ \(0x[0-9a-f]{16}\) = 0x[0-9a-f]{16}\tWptr\[3 \] @ \(0x[0-9a-f]{16}\) = 0x[0-9a-f]{16}
+~ \tWptr\[2 \] @ \(0x[0-9a-f]{16}\) = 0x[0-9a-f]{16}\tWptr\[1 \] @ \(0x[0-9a-f]{16}\) = 0x[0-9a-f]{16}
+~ \tWptr\[0 \] @ \(0x[0-9a-f]{16}\) = 0x[0-9a-f]{16}\tWptr\[-1\] @ \(0x[0-9a-f]{16}\) = 0x[0-9a-f]{16}
+~ \tWptr\[-2\] @ \(0x[0-9a-f]{16}\) = 0x[0-9a-f]{16}\tWptr\[-3\] @ \(0x[0-9a-f]{16}\) = 0x[0-9a-f]{16}
+~ \tWptr\[-4\] @ \(0x[0-9a-f]{16}\) = 0x[0-9a-f]{16}\tWptr\[-5\] @ \(0x[0-9a-f]{16}\) = 0x[0-9a-f]{16}

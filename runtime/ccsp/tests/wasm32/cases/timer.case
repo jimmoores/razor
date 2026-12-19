@@ -1,0 +1,9 @@
+# timer (timer.c)
+args: timer
+status: 0
+stdout:
+| main: the clock shows the time of day in microseconds: yes
+| main: a time that has passed is not waited for: yes
+| main: after waiting for a time 20000 microseconds ahead it is later than that: yes
+| main: the other process has run meanwhile: yes
+| main: the host has slept meanwhile: yes

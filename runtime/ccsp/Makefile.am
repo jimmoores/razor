@@ -13,6 +13,10 @@ AUTOMAKE_OPTIONS = foreign
 ACLOCAL_AMFLAGS = -I ../../m4
 
 SUBDIRS = include utils common kernel
+if CCSP_WASM32
+# the tests link with the library that this directory makes
+SUBDIRS += . tests/wasm32
+endif
 EXTRALDFLAGS=@EXTRA_LDFLAGS@
 
 # This odd workaround is necessary because we don't want to use libtool to
@@ -26,6 +30,18 @@ if BUILD_SHARED
 shared_libs = @LIBCCSP@
 endif
 
+# WebAssembly has its own versions of the files that depend on signals,
+# threads and on reading the program's code.
+if CCSP_WASM32
+userproc_o = common/userproc_wasm32.o
+bsyscalls_o = kernel/bsyscalls_wasm32.o
+deadlock_o = kernel/deadlock_wasm32.o
+else
+userproc_o = common/userproc.o
+bsyscalls_o = kernel/bsyscalls.o
+deadlock_o = kernel/deadlock.o
+endif
+
 libccsp_a_SOURCES =
 libccsp_a_LIBADD = \
 	common/dmem.o \
@@ -33,9 +49,9 @@ libccsp_a_LIBADD = \
 	common/mobproc.o \
 	common/rtsmain.o \
 	common/timercal.o \
-	common/userproc.o \
-	kernel/bsyscalls.o \
-	kernel/deadlock.o \
+	$(userproc_o) \
+	$(bsyscalls_o) \
+	$(deadlock_o) \
 	kernel/dynproc.o \
 	kernel/entry.o \
 	kernel/sched.o \

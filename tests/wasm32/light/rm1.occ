@@ -1,0 +1,21 @@
+--
+--	rm1.occ -- the top-level PROC is itself a second name of another PROC
+--	of the same module, and a second name of a library PROC stands
+--	between them
+--
+#INCLUDE "course.module"
+
+PROC say (VAL []BYTE s, VAL INT w, CHAN BYTE o!)
+  out.string (s, w, o!)
+:
+
+PROC real.main (CHAN BYTE kyb?, scr!, err!)
+  SEQ
+    say ("real main*n", 0, scr!)
+    out.number (7, 3, scr!)
+    scr ! '*n'
+:
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  real.main (kyb?, scr!, err!)
+:

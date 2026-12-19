@@ -22,14 +22,18 @@
 
 #define MT_DEFINES 1
 
-#if defined(__GNUC__) && !defined(__aarch64__) && !defined(__x86_64__)
+#include "ccsp_config.h"
+
+#if defined(TARGET_CPU_WASM32)
+/* natural layout: every member of these structures is one 32-bit word */
+#define _PACK_STRUCT
+#elif defined(__GNUC__) && !defined(__aarch64__) && !defined(__x86_64__)
 #define _PACK_STRUCT __attribute__ ((packed))
 #else
 #warning "Unable to enforce alignment and packing on structures."
 #define _PACK_STRUCT
 #endif
 
-#include "ccsp_config.h"
 #include "ukcthreads_types.h"
 #include "ccsp_consts.h"
 #include "mobile_types.h"
@@ -38,6 +42,11 @@
 #include "kiface.h"
 #include "ccsp_if.h"
 #include "ccsp_stats.h"
+#if defined(TARGET_CPU_WASM32)
+/* dispositions, code addresses, and the functions through which a host
+ * runs the scheduler and signals events */
+#include "ccsp_wasm.h"
+#endif
 
 typedef struct _ccsp_sched_t {
 #if defined(TARGET_CPU_AARCH64) || defined(TARGET_CPU_X64)
@@ -46,7 +55,7 @@ typedef struct _ccsp_sched_t {
 	unsigned int    stack;
 #endif
 	word		cparam[5];
-#if defined(TARGET_CPU_AARCH64) || defined(TARGET_CPU_X64) || defined(__x86_64__) || defined(__aarch64__)
+#if (defined(TARGET_CPU_AARCH64) || defined(TARGET_CPU_X64) || defined(__x86_64__) || defined(__aarch64__)) && !defined(TARGET_CPU_WASM32)
 	/* Phase 4D: saved user-mode sp during kernel calls (x64).
 	 * Must be at the same offset as sched_t.saved_user_sp (48).
 	 * Only present on 64-bit to avoid shifting i386 struct layout. */
@@ -78,7 +87,7 @@ typedef struct _ccsp_sched_t {
  * (Phase 1D Stage 1d) so the calltable[K_MAX_SUPPORTED] field is
  * omitted, shrinking sched_t by 122 * 8 = 976 bytes.  priofinity
  * therefore moves from offset 1416 to 1416 - 976 = 440. */
-#if defined(__aarch64__) || defined(__x86_64__)
+#if (defined(__aarch64__) || defined(__x86_64__)) && !defined(TARGET_CPU_WASM32)
 #define CCSP_SCHED_PRIOFINITY_OFFSET 440
 #endif
 

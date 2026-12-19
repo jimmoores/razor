@@ -1,0 +1,17 @@
+--
+--	parkend.occ -- a blocking call is parked for ever while the other process of the PAR ends
+--
+#INCLUDE "say.inc"
+
+#PRAGMA EXTERNAL "PROC C.trap.now (VAL INT how) = 0"
+#PRAGMA EXTERNAL "PROC B.park.forever () = 3"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  SEQ
+    say ("before*n", scr!)
+    settle ()
+    PAR
+      B.park.forever ()
+      say ("other*n", scr!)
+    say ("after*n", scr!)
+:

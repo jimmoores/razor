@@ -1,0 +1,8 @@
+# error-halt-range (error.c)
+args: error-halt-range
+status: 1
+stdout:
+| 5: a range error
+stderr:
+| KRoC: range error during CSUB0 operation in PROC "worker" in file "second.occ" line 13
+| KRoC: application error, stopped. (RangeCheckError)

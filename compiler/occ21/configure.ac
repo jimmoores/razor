@@ -188,6 +188,13 @@ AC_SUBST(CC)
 
 dnl Checks for libraries.
 
+dnl The C dialect (the note below says why here).
+OCCAM_C_DIALECT
+dnl Autoconf examines the C compiler at the first test that needs it, which
+dnl used to be the check for headers below.  Asking for the dialect further
+dnl up would move that, and set GCC where COMPILER_IS_GCC is decided above,
+dnl which it never has been.
+
 dnl Checks for header files.
 AC_CHECK_HEADERS(string.h stdlib.h string.h strings.h limits.h malloc.h sys/types.h sys/stat.h stdarg.h)
 

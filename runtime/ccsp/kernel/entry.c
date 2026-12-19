@@ -42,6 +42,16 @@
 /*{{{  void ccsp_kernel_entry (word *wptr, word *fptr)*/
 void ccsp_kernel_entry (word *wptr, word *fptr)
 {
+#if defined(TARGET_CPU_WASM32)
+	/* There is one scheduler and no kernel stack to set up, and this
+	 * function returns: the initialisation call hands back the first
+	 * process to continue, K_ENTRY keeps it, and the host then runs the
+	 * scheduler with ccsp_wasm_run (). */
+	static sched_t scheduler;
+	extern ccsp_kdisp_t kernel_Y_rtthreadinit (word, sched_t *, word *, word);
+
+	K_ENTRY (kernel_Y_rtthreadinit, &scheduler, wptr, fptr);
+#else /* !defined(TARGET_CPU_WASM32) */
 	word top = (word) (((byte *)&fptr) + sizeof(word));
 	word sched_base, kernel_stack_top;
 
@@ -78,6 +88,7 @@ void ccsp_kernel_entry (word *wptr, word *fptr)
 		extern void kernel_Y_rtthreadinit (word, void *, word *);
 		K_ENTRY ((void *) kernel_Y_rtthreadinit, sched_base, wptr, fptr);
 	}
+#endif /* !defined(TARGET_CPU_WASM32) */
 }
 /*}}}*/
 
@@ -93,6 +104,9 @@ void ccsp_occam_entry (void *ws, unsigned int ws_bytes, word iptr, word *wptr, w
 /*}}}*/
 
 
+#if !defined(TARGET_CPU_WASM32)
+/* the rest of this file belongs to the C interface (ccsp_cif.h), which
+ * does not exist for WebAssembly */
 /*{{{  void ccsp_cif_bcall0_stub (word *arg)*/
 void ccsp_cif_bcall0_stub (word *arg)
 {
@@ -190,4 +204,5 @@ void ccsp_cif_bcalln_stub (word *arg)
 	arg[0] = ret;
 }
 /*}}}*/
+#endif /* !defined(TARGET_CPU_WASM32) */
 

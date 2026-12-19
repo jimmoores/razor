@@ -76,7 +76,6 @@ static tstate *the_last_tstate;
 /*{{{  private function prototypes*/
 static void gencodemap (procinf *pinf, void *param);
 static int addlastlabtocodemap (tstate *ts);
-static int check_top_level_process_signature (tstate *ts, char *namesig, int len, int *cdspecs_ptr);
 static void gen_mobilespace_init (tstate *ts, int msp_offset, int count, int *slot_offsets, int *data_offsets);
 static void compose_cond_jump (tstate *ts, int cond, int label);
 static void deferred_cond (tstate *ts);
@@ -2864,14 +2863,15 @@ fprintf (stderr, "addlastlabtocodemap(): search backwards found instruction at %
 	return 0;
 }
 /*}}}*/
-/*{{{  static int check_top_level_process_signature (tstate *ts, char *namesig, int len, int *cdspecs_ptr)*/
+/*{{{  int check_top_level_process_signature (tstate *ts, char *namesig, int len, int *cdspecs_ptr)*/
 /*
  *	int check_top_level_process_signature (tstate *ts, char *namesig, int len, int *cdspecs_ptr)
  *	checks the TCOFF signature of a top-level process, to make sure it conforms to a known thing
  *	`cdspecs_ptr' is set if "kyb", etc. are annotated with "?" or "!", eg, "CHAN OF BYTE kyb?, scr!, err!"
  *	returns indicator (TLP_...)
+ *	(also used by the C-generating translation, which has no translator state: `ts' is not looked at)
  */
-static int check_top_level_process_signature (tstate *ts, char *namesig, int len, int *cdspecs_ptr)
+int check_top_level_process_signature (tstate *ts, char *namesig, int len, int *cdspecs_ptr)
 {
 	char *local = (char *)smalloc (len+1);
 	char *name_list[3];	/* channel names */

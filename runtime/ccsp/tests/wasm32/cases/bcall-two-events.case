@@ -1,0 +1,7 @@
+# bcall-two-events (bcall.c)
+args: bcall-two-events
+status: 0
+stdout:
+| main: B.either (x)
+| host: the scheduler waits for the events 0x300; puts 77 in the box and signals 0x200
+| main: x = 77

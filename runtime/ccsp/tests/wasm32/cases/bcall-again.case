@@ -1,0 +1,7 @@
+# bcall-again (bcall.c)
+args: bcall-again
+status: 0
+stdout:
+| main: B.again (6, calls)
+| main: calls = 6
+| host: has not been asked to wait: yes

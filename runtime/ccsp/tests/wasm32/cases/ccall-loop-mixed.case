@@ -1,0 +1,9 @@
+# ccall-loop-mixed (bcall.c)
+args: ccall-loop-mixed
+status: 0
+stdout:
+| main: cheap ticks for 50000 microseconds
+| main: C.busy (0) and C.busy (20000) in turn for 300000 microseconds
+| main: the calls have been made: yes
+| main: no call of ccsp_wasm_run () since the cheap ticks has taken 100000 microseconds or more: yes
+| host: has not been asked to wait: yes

@@ -1,0 +1,68 @@
+--
+--	priority.occ -- priority and affinity of a process: GETPRI, SETPRI,
+--	INCPRI, DECPRI, GETAFF, SETAFF, RESCHEDULE and PRI PAR
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+#INCLUDE "course.module"
+
+PROC show (VAL []BYTE what, VAL INT n, CHAN BYTE out!)
+  SEQ
+    out.string (what, 0, out!)
+    out.int (n, 0, out!)
+    out ! '*n'
+:
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  INT p, q, a:
+  SEQ
+    GETPRI (p)
+    show ("priority ", p, scr!)
+    SETPRI (p + 3)
+    GETPRI (q)
+    show ("after SETPRI (+3) ", q - p, scr!)
+    INCPRI ()
+    GETPRI (q)
+    show ("after INCPRI ", q - p, scr!)
+    DECPRI ()
+    DECPRI ()
+    GETPRI (q)
+    show ("after two DECPRI ", q - p, scr!)
+    SETPRI (p)
+    GETAFF (a)
+    show ("affinity ", a, scr!)
+    SETAFF (1)
+    GETAFF (a)
+    show ("after SETAFF (1) ", a, scr!)
+    SETAFF (-1)
+    GETAFF (a)
+    show ("after SETAFF (-1) ", a, scr!)
+    RESCHEDULE ()
+    --  the high-priority branch of a PRI PAR runs first when both are ready
+    CHAN INT c:
+    PRI PAR
+      INT pp:
+      SEQ
+        GETPRI (pp)
+        c ! pp
+      INT hi, lo:
+      SEQ
+        c ? hi
+        GETPRI (lo)
+        show ("PRI PAR: second branch lower by ", lo - hi, scr!)
+    GETPRI (q)
+    show ("after PRI PAR ", q - p, scr!)
+:

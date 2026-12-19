@@ -44,6 +44,10 @@
 /* link with CCSP */
 #include <ccsp.h>
 
+#if defined(TARGET_CPU_WASM32)
+#include <poll.h>
+#endif
+
 /* local headers */
 #include <tlpcodes.h>
 #include <kroc_io.h>
@@ -76,9 +80,21 @@ static word **err_chan;
 static word *kbd_termchan;
 
 /* defined in generate code */
+#if defined(TARGET_CPU_WASM32)
+/* an occam PROC is a function that the kernel calls there, and the code
+ * address a process starts at is the address of a descriptor of it */
+extern ccsp_kdisp_t O_kroc_screen_process (struct _sched_t *sched, word *Wptr, word lab, word depth);
+extern ccsp_kdisp_t O_kroc_error_process (struct _sched_t *sched, word *Wptr, word lab, word depth);
+extern ccsp_kdisp_t O_kroc_keyboard_process (struct _sched_t *sched, word *Wptr, word lab, word depth);
+
+static const occam_label_t kbd_process_entry = { O_kroc_keyboard_process, 0 };
+static const occam_label_t scr_process_entry = { O_kroc_screen_process, 0 };
+static const occam_label_t err_process_entry = { O_kroc_error_process, 0 };
+#else
 extern void O_kroc_screen_process (void);
 extern void O_kroc_error_process (void);
 extern void O_kroc_keyboard_process (void);
+#endif
 /*}}}*/
 
 /*{{{  static word **setup_chan (word init_state) */
@@ -146,6 +162,10 @@ int init_occam_io (int tlpiface)
 	asm ("leaq O_kroc_keyboard_process(%%rip), %0" : "=r" (kbd_ws[-1]));
 #elif defined(__i386__)
 	asm ("movl $O_kroc_keyboard_process, %0" : "=r" (kbd_ws[-1]));
+#elif defined(TARGET_CPU_WASM32)
+	kbd_ws[-1] = (word) &kbd_process_entry;
+#else
+#error "do not know how to take the address of an occam PROC on this target"
 #endif
 	for (i = -10; i <= 2; i++) {
 		if (i != -1) kbd_ws[i] = 0;
@@ -171,6 +191,10 @@ int init_occam_io (int tlpiface)
 	asm ("leaq O_kroc_screen_process(%%rip), %0" : "=r" (scr_ws[-1]));
 #elif defined(__i386__)
 	asm ("movl $O_kroc_screen_process, %0" : "=r" (scr_ws[-1]));
+#elif defined(TARGET_CPU_WASM32)
+	scr_ws[-1] = (word) &scr_process_entry;
+#else
+#error "do not know how to take the address of an occam PROC on this target"
 #endif
 	scr_ws[1] = (word) scr_chan;
 
@@ -190,6 +214,10 @@ int init_occam_io (int tlpiface)
 	asm ("leaq O_kroc_error_process(%%rip), %0" : "=r" (err_ws[-1]));
 #elif defined(__i386__)
 	asm ("movl $O_kroc_error_process, %0" : "=r" (err_ws[-1]));
+#elif defined(TARGET_CPU_WASM32)
+	err_ws[-1] = (word) &err_process_entry;
+#else
+#error "do not know how to take the address of an occam PROC on this target"
 #endif
 	err_ws[1] = (word) err_chan;
 
@@ -294,10 +322,74 @@ int kill_kbdio (void)
 }
 /*}}}*/
 #endif
+#if defined(TARGET_CPU_WASM32)
+/*{{{  void kbd_input_report (bool reported)*/
+/*
+ *	The loop that runs the program as a command (rtsmain_wasm32.c) waits
+ *	for standard input on behalf of a parked keyboard read, and says
+ *	here what the host answered: REPORTED when something can be read (a
+ *	byte, the end, an error), false when that is no longer news.  The
+ *	read that follows then reads without asking the host a second time.
+ *	It could not rely on its own question everywhere: node:wasi never
+ *	reports a pipe when the question allows less than a millisecond for
+ *	the answer, and a read that parked on that every time would never
+ *	get its byte.
+ */
+static bool kbd_input_reported = false;
+
+void kbd_input_report (bool reported)
+{
+	kbd_input_reported = reported;
+}
+/*}}}*/
+#endif
 /*{{{  void read_keyboard (word *wsptr)*/
 /*
  *	reads the keyboard and places a byte at (char *)wsptr[0]
  */
+#if defined(TARGET_CPU_WASM32)
+/*
+ *	A WebAssembly module has one thread and must not wait in a read: the
+ *	kernel calls this function itself, and calls it again when its host
+ *	has signalled that something has happened on standard input.  So it
+ *	asks first and reads only what is there; when nothing is, the call is
+ *	parked and the other processes run.  (Asking is also how a host that
+ *	collects the keys itself learns that the program uses the keyboard,
+ *	and the reason not to read through stdio, which would take more than
+ *	the one byte.)
+ */
+void read_keyboard (word *wsptr)
+{
+	word *ch = (word *)(wsptr[0]);
+	struct pollfd pfd;
+	unsigned char tty_char;
+	int n;
+
+	if (kbd_input_reported) {
+		/* the host has just said that there is something */
+		kbd_input_reported = false;
+	} else {
+		pfd.fd = 0;
+		pfd.events = POLLIN;
+		pfd.revents = 0;
+		if (poll (&pfd, 1, 0) == 0) {
+			/* nothing yet */
+			ccsp_wasm_bcall_wait (CCSP_WASM_EV_STDIN);
+			return;
+		}
+	}
+
+	/* a byte, the end of the input, or a host that cannot say which
+	 * (it fails the question for files): the read finds out */
+	n = read (0, &tty_char, 1);
+	if (n < 1) {
+		*ch = -1;
+	} else {
+		*ch = (int)((word) tty_char);
+	}
+	return;
+}
+#else
 void read_keyboard (word *wsptr)
 {
 	word *ch = (word *)(wsptr[0]);
@@ -318,6 +410,7 @@ void read_keyboard (word *wsptr)
 	}
 	return;
 }
+#endif
 /*}}}*/
 
 /*  output handling*/
@@ -332,8 +425,14 @@ void write_screen (word *wsptr)
 {
 	const char *buffer = (char *)(wsptr[0]);
 
+#if defined(TARGET_CPU_WASM32)
+	if (fputs (buffer, kroc_out) == EOF || fflush (kroc_out) == EOF) {
+		user_output_failed (fileno (kroc_out));
+	}
+#else
 	fputs (buffer, kroc_out);
 	fflush (kroc_out);
+#endif
 	return;
 }
 /*}}}*/
@@ -344,8 +443,14 @@ void write_screen (word *wsptr)
  */
 void write_error (word *wsptr)
 {
+#if defined(TARGET_CPU_WASM32)
+	if (fputc ((int)(wsptr[0]), kroc_err) == EOF || fflush (kroc_err) == EOF) {
+		user_output_failed (fileno (kroc_err));
+	}
+#else
 	fputc ((int)(wsptr[0]), kroc_err);
 	fflush (kroc_err);
+#endif
 	return;
 }
 /*}}}*/
@@ -360,7 +465,13 @@ void out_stderr (word *wsptr)
 	int slen = (int)(wsptr[1]);
 
 	fflush (kroc_err);
+#if defined(TARGET_CPU_WASM32)
+	if (write (fileno (kroc_err), buf, slen) < 0) {
+		user_output_failed (fileno (kroc_err));
+	}
+#else
 	write (fileno (kroc_err), buf, slen);
+#endif
 	return;
 }
 /*}}}*/
@@ -373,8 +484,14 @@ void out_stderr_int (word *wsptr)
 {
 	const int n = (int)(wsptr[0]);
 
+#if defined(TARGET_CPU_WASM32)
+	if (fprintf (kroc_err, "%d", n) < 0 || fflush (kroc_err) == EOF) {
+		user_output_failed (fileno (kroc_err));
+	}
+#else
 	fprintf (kroc_err, "%d", n);
 	fflush (kroc_err);
+#endif
 	return;
 }
 /*}}}*/

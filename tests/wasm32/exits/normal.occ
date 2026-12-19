@@ -1,0 +1,11 @@
+--
+--	normal.occ -- the top-level process ends
+--
+#INCLUDE "say.inc"
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  SEQ
+    say ("before*n", scr!)
+    say ("on err*n", err!)
+    say ("end*n", scr!)
+:

@@ -36,7 +36,10 @@ EXTRA_DIST = \
 	cgtest94.occ cgtest96.occ cgtest97.occ cgtest98.occ cgtest99.occ \
 	cgtest100.occ \
 	config.inc \
-	run-tests
+	run-tests \
+	check-count \
+	expected-counts \
+	wasm32-occam.test
 
 tests = \
 	cgtest00 cgtest01 cgtest02 cgtest03 cgtest04 \
@@ -59,6 +62,25 @@ tests = \
 
 TESTS_ENVIRONMENT = $(OCCBUILD) --run
 TESTS = $(tests)
+
+if CGTESTS_CHECK_COUNTS
+# A test exits with status 0 whatever its checks found, and says "Passed"
+# whatever number of them it made.  check-count runs the test and passes it
+# only if it reports all the checks that expected-counts lists for it.
+LOG_COMPILER = $(srcdir)/check-count
+AM_LOG_FLAGS = --word-size 4 --timeout 30 $(srcdir)/expected-counts
+# Three checks of cgtest98 cannot come out right where a word has four bytes.
+XFAIL_TESTS = cgtest98
+
+# The translator keeps occam programs with known answers of its own for
+# this target, for what the tests here do not reach.  wasm32-occam.test, a
+# shell script, runs them as one more test (it says why they belong here).
+TEST_LOG_COMPILER = $(SHELL)
+AM_TESTS_ENVIRONMENT = \
+	KROC_SRC_ROOT='$(KROC_SRC_ROOT)'; KROC_BUILD_ROOT='$(KROC_BUILD_ROOT)'; \
+	export KROC_SRC_ROOT KROC_BUILD_ROOT;
+TESTS += wasm32-occam.test
+endif
 
 cglib_lib_objs = cglib.tce
 

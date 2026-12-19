@@ -1,0 +1,74 @@
+--
+--	shared-claim.occ -- CLAIM of the ends of a shared channel type, compiled with
+--	the compiler's options for channel-type state (-zctt -zctknsf -zctuio):
+--	every CLAIM then claims and releases the semaphore that guards the
+--	state of the channel type (ETC specials SEMCLAIM and SEMRELEASE)
+--	Copyright (C) 2026 The Razor developers
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+#INCLUDE "course.module"
+
+CHAN TYPE LINK
+  MOBILE RECORD
+    CHAN INT req?:
+    CHAN INT rsp!:
+:
+
+PROC client (VAL INT id, n, SHARED LINK! link, CHAN INT done!)
+  INT sum:
+  SEQ
+    sum := 0
+    SEQ i = 0 FOR n
+      INT r:
+      CLAIM link
+        SEQ
+          link[req] ! (id * 100) + i
+          link[rsp] ? r
+          sum := sum + r
+    done ! sum
+:
+
+PROC server (SHARED LINK? link, VAL INT n)
+  SEQ i = 0 FOR n
+    CLAIM link
+      INT x:
+      SEQ
+        link[req] ? x
+        link[rsp] ! x * 2
+:
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  SHARED LINK! cli:
+  SHARED LINK? svr:
+  [3]CHAN INT done:
+  INT total:
+  SEQ
+    cli, svr := MOBILE LINK
+    total := 0
+    PAR
+      PAR i = 1 FOR 3
+        client (i, 4, cli, done[i - 1]!)
+      PAR i = 0 FOR 2
+        server (svr, 6)
+      SEQ i = 0 FOR 3
+        INT s:
+        SEQ
+          done[i] ? s
+          total := total + s
+    --  2 * sum over id = 1..3, i = 0..3 of (100 id + i) = 2 * (4 * 600 + 3 * 6) = 4836
+    out.int (total, 0, scr!)
+    scr ! '*n'
+:

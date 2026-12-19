@@ -1,0 +1,27 @@
+--
+--	trig.occ -- SIN, COS and TAN and their REAL64 forms, which the
+--	compiler predefines (as on i386) when the driver gives it -zzs: no
+--	library is needed for them.  The values are those of a native i386
+--	program.
+--
+#INCLUDE "course.module"
+
+PROC trig (CHAN BYTE kyb?, scr!, err!)
+  REAL32 x:
+  REAL64 y:
+  SEQ
+    x := 0.5
+    y := 0.5 (REAL64)
+    out.real32 (SIN (x), 0, 0, scr!)
+    scr ! '*n'
+    out.real32 (COS (x), 0, 0, scr!)
+    scr ! '*n'
+    out.real32 (TAN (x), 0, 0, scr!)
+    scr ! '*n'
+    out.real64 (DSIN (y), 0, 0, scr!)
+    scr ! '*n'
+    out.real64 (DCOS (y), 0, 0, scr!)
+    scr ! '*n'
+    out.real64 (DTAN (y), 0, 0, scr!)
+    scr ! '*n'
+:

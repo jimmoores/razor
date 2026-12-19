@@ -1,0 +1,12 @@
+--- stdout
+priority 16
+after SETPRI (+3) 3
+after INCPRI 2
+after two DECPRI 4
+affinity 1
+after SETAFF (1) 1
+after SETAFF (-1) 134217727
+PRI PAR: second branch lower by 0
+after PRI PAR 0
+--- stderr
+--- status 0

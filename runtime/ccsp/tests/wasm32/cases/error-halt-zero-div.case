@@ -1,0 +1,8 @@
+# error-halt-zero-div (error.c)
+args: error-halt-zero-div
+status: 1
+stdout:
+| 2: a division by zero
+stderr:
+| KRoC: divide-by-zero error in PROC "main" in file "first.occ" line 7
+| KRoC: application error, stopped. (zero_div)

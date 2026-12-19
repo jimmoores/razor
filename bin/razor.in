@@ -56,7 +56,7 @@ progname=$(printf '%s' "$0" | $SED 's/^.*\///')
 #}}}
 #{{{  setup various variables
 
-CC=@CC@
+CC="@CC@"
 LD=@LD@
 ARCH_LDFLAGS="@KROC_CCSP_LDFLAGS@"
 ARCH_ASFLAGS="@KROC_CCSP_ASFLAGS@"
@@ -90,6 +90,9 @@ case "$target_cpu" in
 		;;
 	x86_64)
 		octranopts="$octranopts -mx64"
+		;;
+	wasm32)
+		octranopts="$octranopts -mwasm32"
 		;;
 esac
 
@@ -169,6 +172,14 @@ case "$target_cpu" in
 	mips|mipsbe|mipsle)
 		occopts="$occopts -etc"
 		;;
+	wasm32)
+		# 32-bit code as for i386, which the translator turns into C.
+		# With -zzs, SIN, COS, TAN, DSIN, DCOS and DTAN are predefined
+		# and compiled to instructions of their own, as for i386; the
+		# translator writes those as calls of the C library's sine,
+		# cosine and tangent
+		occopts="$occopts -etc -zcxdiv -zcxrem -zzs"
+		;;
 esac
 
 
@@ -194,6 +205,11 @@ case "$target_os" in
 	solaris*)
 		extraccopts=${EXTRACCOPTS:-}
 		;;
+	wasi*)
+		# nothing is loaded into a WebAssembly program at run time; what
+		# its host calls is exported by name when it is linked
+		extraccopts=${EXTRACCOPTS:-}
+		;;
 	*)
 		case "$target_cpu" in
 			i386 | i486 | i586 | i686)
@@ -204,7 +220,7 @@ case "$target_os" in
 				# PIE" warning at link time.  GCC 4.x (debian8) doesn't
 				# recognise -no-pie and didn't default to PIE either, so
 				# probe before adding the flag.
-				if "${CC:-gcc}" -no-pie -E -x c /dev/null >/dev/null 2>&1; then
+				if ${CC:-gcc} -no-pie -E -x c /dev/null >/dev/null 2>&1; then
 					extraccopts=${EXTRACCOPTS:--Xlinker -E -no-pie}
 				else
 					extraccopts=${EXTRACCOPTS:--Xlinker -E}
@@ -240,6 +256,33 @@ esac
 # try A1=2, A=1 (powers rather than absolutes).
 asflags="$asflags --defsym A1=4 --defsym A2=2 -W"
 
+#}}}
+#{{{  WebAssembly: the target's compiler, and what a program is made with
+case "$target_cpu" in
+	wasm32)
+		# The translator writes C for this target.  That is compiled,
+		# and programs are linked, by the target's own C compiler.  (The
+		# CC assigned above is not used: configure leaves nothing in
+		# it for this target.)
+		CC="@TARGET_CC@"
+		cc=$CC
+		# The level of optimisation unless --cc-opts names another:
+		# this comes before the options given there.
+		wasmccopts="-O2"
+		# What the host of a program calls is exported by name, so that
+		# a program without one of them fails to link instead of failing
+		# to start.  The kernel and the C library run on the C stack,
+		# which the linker would make 64 kilobytes.  The linker only
+		# warns when two objects disagree about the arguments of a
+		# function (and puts a trap where the call was): that has to
+		# stop the build.
+		wasmldopts="-Wl,--export=razor_abi -Wl,--export=razor_host_init -Wl,--export=razor_run -Wl,--export=razor_wake_delay_us -Wl,--export=razor_event -Wl,--export=razor_waiting -Wl,-z,stack-size=1048576 -Wl,--fatal-warnings"
+		# A program is run by the launcher script written beside it,
+		# which calls this (installed) script unless told otherwise.
+		wasmrunner="@KROC_ARCHBINDIR@/@KROC_TARGET_PREFIX@razor-wasm-run"
+		wasmnode="${RAZOR_NODE:-@NODE@}"
+		;;
+esac
 #}}}
 #{{{  path temporaries build up from options
 opts_libs=""
@@ -281,11 +324,116 @@ skip_link=
 debugrazor=0
 dumpxml=
 usenocc=
+makehtml=
 nocc="@NOCCHOME@/nocc"
 noccopts="--specs-file @NOCCHOME@/nocc.specs.xml"
 linkstatic=0
 
 
+#}}}
+#{{{  --target: hand over to the driver for that target
+# This driver compiles for one target.  The driver for another target is
+# installed beside it with the target in its name (wasm32-unknown-wasi-razor
+# for WebAssembly), and all the other arguments are for that driver.  The
+# arguments are read as the loop below reads them: the value of an option
+# that takes the next argument is not an option of this driver, even when
+# it is a --target for the C compiler (--cc-opts --target=...).
+case " $* " in
+*" --target"*)
+	target_given=
+	wanted_target=
+	nargs=$#
+	while [ $nargs -gt 0 ]; do
+		arg=$1
+		shift
+		nargs=$((nargs - 1))
+		case "$arg" in
+		--target=*)
+			target_given=yes
+			wanted_target=${arg#--target=}
+			;;
+		--target)
+			if [ $nargs -eq 0 ]; then
+				printf '%s: --target needs the name of a target\n' "$progname" 1>&2
+				exit 1
+			fi
+			target_given=yes
+			wanted_target=$1
+			shift
+			nargs=$((nargs - 1))
+			;;
+		-o | --in-tree | --octran-opts | --oc-opts | --cc-opts | --nocc-opts | --linkcc)
+			set -- "$@" "$arg"
+			if [ $nargs -gt 0 ]; then
+				set -- "$@" "$1"
+				shift
+				nargs=$((nargs - 1))
+			fi
+			;;
+		*)
+			set -- "$@" "$arg"
+			;;
+		esac
+	done
+
+	case "$target_given:$wanted_target" in
+	":")
+		# no --target of this driver's own: the arguments are as they were
+		;;
+	"yes:")
+		printf '%s: --target needs the name of a target\n' "$progname" 1>&2
+		exit 1
+		;;
+	"yes:@KROC_TARGET_CPU@" | "yes:@KROC_CANONICAL_TARGET@" | "yes:@target_alias@")
+		# this driver
+		;;
+	*)
+		case "$wanted_target" in
+		*-*)
+			target_drivers="$wanted_target-razor"
+			;;
+		*)
+			target_drivers="$wanted_target-*-razor"
+			;;
+		esac
+		target_driver=
+		ntarget_drivers=0
+		for file in "@KROC_ARCHBINDIR@"/$target_drivers; do
+			if [ -f "$file" ] && [ -x "$file" ]; then
+				target_driver=$file
+				ntarget_drivers=$((ntarget_drivers + 1))
+			fi
+		done
+		if [ $ntarget_drivers -eq 1 ]; then
+			exec "$target_driver" "$@"
+		fi
+
+		if [ $ntarget_drivers -eq 0 ]; then
+			printf '%s: no Razor that compiles for %s is installed (there is no %s in %s)\n' "$progname" "$wanted_target" "$target_drivers" "@KROC_ARCHBINDIR@" 1>&2
+			printf '%s: to build one, configure the Razor sources in a new build directory with\n' "$progname" 1>&2
+			case "$wanted_target" in
+			wasm32*)
+				printf '    --prefix=%s --target=wasm32-unknown-wasi --with-wasi-sdk=DIR\n' "@prefix@" 1>&2
+				printf '%s: (DIR is where the wasi-sdk is), then make and make install there\n' "$progname" 1>&2
+				;;
+			*)
+				printf '    --prefix=%s --target=<the full name of the target>\n' "@prefix@" 1>&2
+				printf '%s: then make and make install there\n' "$progname" 1>&2
+				;;
+			esac
+		else
+			printf '%s: more than one Razor compiles for %s; say which with --target=NAME:\n' "$progname" "$wanted_target" 1>&2
+			for file in "@KROC_ARCHBINDIR@"/$target_drivers; do
+				if [ -f "$file" ] && [ -x "$file" ]; then
+					printf '    %s\n' "$(basename "$file" -razor)" 1>&2
+				fi
+			done
+		fi
+		exit 1
+		;;
+	esac
+	;;
+esac
 #}}}
 #{{{  process command-line arguments
 while :
@@ -761,6 +909,11 @@ do
 		usenocc=1
 		;;
 		#}}}
+		#{{{  --html  also write a web page that runs the program (WebAssembly)
+	--html)
+		makehtml=yes
+		;;
+		#}}}
 		#{{{  --static  link to static binary
 	--static)
 		linkstatic=1
@@ -802,6 +955,43 @@ done
 
 
 #}}}
+#{{{  WebAssembly: what the options mean for this target (and --html for others)
+case "$target_cpu" in
+	wasm32)
+		if [ $makelib ]; then
+			printf '%s: there are no shared libraries for WebAssembly (programs are linked with the static ones)\n' "$progname" 1>&2
+			exit 1
+		fi
+		if [ $makehtml ] && [ "X$wasmnode" = "Xno" ]; then
+			printf '%s: --html needs node, and none was found when Razor was configured: set RAZOR_NODE\n' "$progname" 1>&2
+			exit 1
+		fi
+		# -k keeps the C that the translator writes; there is no
+		# assembler source to ask the translator for as well
+		octranopts=$(printf '%s' "$octranopts" | $SED -e 's/ -es$//' -e 's/ -es / /g')
+		# The libraries carry debugging information, which would be
+		# most of a small program.  The linker leaves it out, and
+		# keeps the names of the functions, unless the C compiler is
+		# asked for it (--cc-opts=-g).
+		case " $ccopts " in
+		*" -g0 "*)
+			wasmldopts="$wasmldopts -Wl,--strip-debug"
+			;;
+		*" -g"*)
+			;;
+		*)
+			wasmldopts="$wasmldopts -Wl,--strip-debug"
+			;;
+		esac
+		;;
+	*)
+		if [ $makehtml ]; then
+			printf '%s: --html is for WebAssembly programs (see --target)\n' "$progname" 1>&2
+			exit 1
+		fi
+		;;
+esac
+#}}}
 #{{{  directory configuration
 razor_archbindir="@KROC_ARCHBINDIR@"
 razor_archlibdir="@KROC_ARCHLIBDIR@"
@@ -830,6 +1020,20 @@ else
 fi
 
 
+#}}}
+#{{{  WebAssembly: the tools and host files of this target
+if [ "$target_cpu" = "wasm32" ]; then
+	if [ "$intree" = "" ]; then
+		# The tools of a cross compiler are installed with the target
+		# in their names; an occ21 or tranx86 without it in the same
+		# directory belongs to the native compiler.
+		occ21=${OCC21:-"$razor_archbindir/@KROC_TARGET_PREFIX@occ21"}
+		octran=${OCTRAN:-"$razor_archbindir/@KROC_TARGET_PREFIX@tranx86"}
+		wasmhostdir="$razor_datadir/wasm"
+	else
+		wasmhostdir="$intree/runtime/wasmhost"
+	fi
+fi
 #}}}
 #{{{  build colon-separated search path for libraries
 if [ "$intree" = "" ]; then
@@ -1094,6 +1298,8 @@ EOF
   -z,  --all-help        Show additional options
        --nfw             Do not wait for globally FORKed processes
        --new             Do not wait for blocking syscalls
+       --target=TARGET   Compile with the Razor installed for TARGET (e.g. wasm32)
+       --html            Also write a web page that runs the program (WebAssembly)
   -X6                    Extended input for unhandled CASE inputs (experimental)
 EOF
 	if [ $showall -eq 1 ]; then
@@ -1161,6 +1367,9 @@ parse_pragmas () {
 			;;
 		x86_64)
 			arch_flag="-mx64"
+			;;
+		wasm32)
+			arch_flag="-mwasm32"
 			;;
 		*)
 			arch_flag=""
@@ -1354,6 +1563,13 @@ for src in $srcs; do
 	fi
 	tmpfiles="$tmpfiles $ofile"
 
+	# C source from the translator (WebAssembly).  Not $base.c: that is
+	# the natural name for C that the programmer wrote to go with $base.occ.
+	if [ "$target_cpu" = "wasm32" ]; then
+		cfile="$base.tce.c"
+		tmpfiles="$tmpfiles $cfile"
+	fi
+
 	if [ $delete_temp ]; then
 		trap "rm -f $tmpfiles" 1 2 3 9 15
 	fi
@@ -1410,6 +1626,10 @@ for src in $srcs; do
 		fi
 
 		cmd="$octran $octranopts -o $ofile $tfile" # $sfile"
+		if [ "$target_cpu" = "wasm32" ]; then
+			# for this target the translator writes C, compiled below
+			cmd="$octran $octranopts -o $cfile $tfile"
+		fi
 		if [ $verbose ]; then
 			printf '%s\n' "$cmd" 1>&2
 		fi
@@ -1437,6 +1657,27 @@ for src in $srcs; do
 #				exit 1;
 #			fi
 #		fi
+		#{{{  WebAssembly: compile the C that the translator wrote
+		if [ "$target_cpu" = "wasm32" ]; then
+			# Like the kernel, the translator's C is compiled without
+			# the compiler's assumptions about aliasing, whatever
+			# --cc-opts asks for.
+			cmd="$cc $wasmccopts $ccopts -fno-strict-aliasing $cincludepath -c $cfile -o $ofile"
+			if [ $verbose ]; then
+				printf '%s\n' "$cmd" 1>&2
+			fi
+			if [ $dorun ]; then
+				$cmd
+				if [ $? -ne 0 ]; then
+					printf '%s: %s failed to compile %s to %s\n' "$progname" "$cc" "$cfile" "$ofile" 1>&2
+					exit 1;
+				fi
+				if [ $delete_temp ]; then
+					rm -f $cfile
+				fi
+			fi
+		fi
+		#}}}
 		objs="$objs $ofile"
 		tmp_objs="$tmp_objs $ofile"
 
@@ -1498,6 +1739,25 @@ else
 		cmd="$cc $ccopts $objs $oclibpath $cincludepath $ocllibs $ocrts $ocrtslibs $extraccopts $ARCH_LDFLAGS -o $efile"
 	fi
 fi
+#{{{  WebAssembly: the program is a module ($efile.wasm)
+if [ "$target_cpu" = "wasm32" ] && [ ! $skip_link ]; then
+	wasmfile="$efile.wasm"
+	if [ $dorun ]; then
+		rm -f "$wasmfile"
+		# A page that razor-pack.mjs wrote for the program (--html) would
+		# run the old one: it is removed, and written again if --html is
+		# given.  Such a page has the packer's note in its first lines;
+		# any other $efile.html is the programmer's, and only --html
+		# replaces it.
+		if [ $makehtml ]; then
+			rm -f "$efile.html"
+		elif [ -f "$efile.html" ] && head -n 100 "$efile.html" | grep -F -q 'a Razor WebAssembly program and its host in one page, written by razor-pack.mjs'; then
+			rm -f "$efile.html"
+		fi
+	fi
+	cmd="$cc $ccopts $objs $oclibpath $ocllibs $ocrts $ocrtslibs $extraccopts $ARCH_LDFLAGS $wasmldopts -o $wasmfile"
+fi
+#}}}
 if [ $verbose ]; then
 	printf '%s\n' "$cmd"  1>&2
 fi
@@ -1512,6 +1772,60 @@ if [ $dorun ]; then
 		fi
 	fi
 fi
+#{{{  WebAssembly: a launcher script beside the module, and a page if asked for
+if [ "$target_cpu" = "wasm32" ] && [ ! $skip_link ]; then
+	# $efile is what is run, as for any other target.  The script is the
+	# same for every program: it finds the module by its own name, so the
+	# two files can be moved or installed together.  Started through a
+	# symbolic link (a chain of them), it runs the module beside the file
+	# that the link leads to, and tells the runner the name it was started
+	# under in RAZOR_WASM_NAME: Razor's host gives the program that as its
+	# argument 0, as a native program gets it.
+	if [ $verbose ]; then
+		printf '%s: writing launcher script %s\n' "$progname" "$efile" 1>&2
+	fi
+	if [ $dorun ]; then
+		{
+			printf '#! /bin/sh\n'
+			printf '# Runs the WebAssembly program in the file beside this one (written by the Razor compiler driver).\n'
+			printf '# Started through a symbolic link, the one beside the file that the link leads to.\n'
+			printf 'razor_file=$0\n'
+			printf 'while [ -h "$razor_file" ]; do\n'
+			printf '\trazor_link=$(readlink "$razor_file")\n'
+			printf '\tcase $razor_link in\n'
+			printf '\t/*) razor_file=$razor_link ;;\n'
+			printf '\t*) razor_file=$(dirname "$razor_file")/$razor_link ;;\n'
+			printf '\tesac\n'
+			printf 'done\n'
+			printf 'if [ "$razor_file" = "$0" ]; then\n'
+			printf '\tunset RAZOR_WASM_NAME\n'
+			printf 'else\n'
+			printf '\tRAZOR_WASM_NAME=$0\n'
+			printf '\texport RAZOR_WASM_NAME\n'
+			printf 'fi\n'
+			printf 'exec ${RAZOR_WASM_RUNNER:-%s} "$razor_file.wasm" "$@"\n' "$wasmrunner"
+		} > "$efile" && chmod +x "$efile"
+		if [ $? -ne 0 ]; then
+			printf '%s: cannot write launcher script %s\n' "$progname" "$efile" 1>&2
+			exit 1
+		fi
+	fi
+
+	if [ $makehtml ]; then
+		cmd="$wasmnode $wasmhostdir/razor-pack.mjs $wasmfile -o $efile.html"
+		if [ $verbose ]; then
+			printf '%s\n' "$cmd" 1>&2
+		fi
+		if [ $dorun ]; then
+			$cmd
+			if [ $? -ne 0 ]; then
+				printf '%s: failed to make the page %s\n' "$progname" "$efile.html" 1>&2
+				exit 1
+			fi
+		fi
+	fi
+fi
+#}}}
 if [ $delete_temp ]; then
 	if [ "X$tmp_objs" != "X" ]; then
 		rm -f $tmp_objs

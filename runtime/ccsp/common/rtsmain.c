@@ -165,7 +165,11 @@ void ccsp_default_exit_handler (int status, bool core)
 	}
 	#endif
 
-	#if !defined(RMOX_BUILD)
+	#if defined(TARGET_CPU_WASM32)
+	/* exit () and not _exit (): nothing else writes out what is still in
+	 * the output buffers when a WebAssembly module ends */
+	exit (status);
+	#elif !defined(RMOX_BUILD)
 	_exit (status);
 	#else
 	panic ("exiting CCSP");

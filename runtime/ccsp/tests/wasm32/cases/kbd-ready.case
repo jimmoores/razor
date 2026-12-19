@@ -1,0 +1,11 @@
+# kbd-ready (bcall.c)
+args: kbd-ready
+status: 2
+stdout:
+| main: c ? x, and nobody sends
+| host: the scheduler waits for the events 0x1; the key that was said to be there is not
+| host: the function of the keyboard call has been called 1 times
+| host: has been asked to wait 1 times
+stderr:
+|
+| KRoC: program deadlocked (no processes to run)

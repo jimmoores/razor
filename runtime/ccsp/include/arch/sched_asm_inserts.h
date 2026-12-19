@@ -13,4 +13,8 @@
 #include <x64/sched_asm_inserts.h>
 #endif
 
+#ifdef TARGET_CPU_WASM32
+#include <wasm32/sched_asm_inserts.h>
+#endif
+
 #endif /* !_ARCH_SCHED_ASM_INSERTS_H */

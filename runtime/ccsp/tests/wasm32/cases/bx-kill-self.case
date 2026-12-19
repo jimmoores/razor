@@ -1,0 +1,7 @@
+# bx-kill-self (bcall.c)
+args: bx-kill-self
+status: 0
+stdout:
+| main: BX.selfkill (kill, result)
+| main: continues although the function asked to be parked; result = 0; the kill word is 0
+| host: has not been asked to wait: yes

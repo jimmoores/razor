@@ -10,6 +10,7 @@ AC_DEFINE_UNQUOTED([TARGET_CANONICAL],"${target}",[define canonical target])
 dnl Checks for programs.
 AC_LANG([C])
 AC_PROG_CC
+OCCAM_C_DIALECT
 AC_PROG_MAKE_SET
 
 KROC_CCSP_FLAGS
@@ -197,6 +198,14 @@ case "$host_cpu" in
   ;;
  powerpc64)
   AC_DEFINE([HOST_CPU_IS_PPC64],1,[define for PowerPC-64 CPUs])
+  ;;
+esac
+
+dnl The translator runs on the build machine; when the code it translates is
+dnl for WebAssembly (--target=wasm32-...), make that back-end the default.
+case "$target_cpu" in
+ wasm32)
+  AC_DEFINE([TARGET_CPU_IS_WASM32],1,[define when the translated code is for 32-bit WebAssembly])
   ;;
 esac
 

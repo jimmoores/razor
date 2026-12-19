@@ -1,0 +1,9 @@
+# timer-alt-channel (timer.c)
+args: timer-alt-channel
+status: 0
+stdout:
+| talt: neither guard is ready, both are wanted: yes
+| drv: c ! 9
+| talt: c ? 9
+| main: both have ended
+| host: has slept, but not until the abandoned timeout: yes

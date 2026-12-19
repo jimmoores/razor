@@ -1,0 +1,150 @@
+--
+--	predefines-runtime.occ -- predefined routines with run-time operands:
+--	the integer ones (LONGADD, LONGSUB, ASHIFTLEFT, ASHIFTRIGHT,
+--	ROTATELEFT, ROTATERIGHT) and those floating-point ones whose
+--	results do not depend on how the last place is rounded (ABS, MINUSX,
+--	MULBY2, DIVBY2, SCALEB, COPYSIGN, LOGB, NEXTAFTER, FPINT, SQRT of
+--	squares, FLOATING.UNPACK, ISNAN, NOTFINITE, ORDERED, IEEECOMPARE),
+--	in both lengths.
+--	Copyright (C) 2026 The Razor developers
+--
+--	The square of the smallest value of each list is zero in the
+--	arithmetic of its type; a target that keeps intermediate results in
+--	a longer format (the 387) prints the value itself for its SQRT.
+--
+--	This program is free software; you can redistribute it and/or modify
+--	it under the terms of the GNU General Public License as published by
+--	the Free Software Foundation; either version 2 of the License, or
+--	(at your option) any later version.
+--
+--	This program is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--	GNU General Public License for more details.
+--
+--	You should have received a copy of the GNU General Public License
+--	along with this program; if not, write to the Free Software
+--	Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+--
+#INCLUDE "course.module"
+
+PROC show (VAL []BYTE s, VAL INT v, CHAN BYTE out!)
+  SEQ
+    out.string (s, 0, out!)
+    out ! ' '
+    out.hex (v, 0, out!)
+    out ! '*n'
+:
+
+PROC show.r32 (VAL []BYTE s, VAL REAL32 v, CHAN BYTE out!)
+  VAL INT w RETYPES v:
+  show (s, w, out!)
+:
+
+PROC show.r64 (VAL []BYTE s, VAL REAL64 v, CHAN BYTE out!)
+  VAL [2]INT w RETYPES v:
+  SEQ
+    out.string (s, 0, out!)
+    out ! ' '
+    out.hex (w[1], 0, out!)
+    out.hex (w[0], 0, out!)
+    out ! '*n'
+:
+
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  INT zero, one:
+  SEQ
+    zero := 0
+    TIMER tim:
+    INT t:
+    SEQ
+      tim ? t
+      IF
+        t = (t + 1)
+          zero := 1
+        TRUE
+          SKIP
+    one := zero + 1
+    --{{{  integers
+    show ("LONGADD", LONGADD (#12345678 + zero, #23456789 + zero, one), scr!)
+    show ("LONGADD", LONGADD (zero - 5, 3 + zero, zero), scr!)
+    show ("LONGSUB", LONGSUB (#12345678 + zero, #23456789 + zero, one), scr!)
+    show ("LONGSUB", LONGSUB ((-2147483647) + zero, zero, one), scr!)
+    VAL []INT ns IS [0, 1, 4, 31, 32]:
+    SEQ i = 0 FOR SIZE ns
+      INT n:
+      SEQ
+        n := ns[i] + zero
+        show ("ASHIFTRIGHT", ASHIFTRIGHT (#87654321 + zero, n), scr!)
+        show ("ROTATELEFT", ROTATELEFT (#87654321 + zero, n), scr!)
+        show ("ROTATERIGHT", ROTATERIGHT (#87654321 + zero, n), scr!)
+    show ("ASHIFTLEFT", ASHIFTLEFT (#00054321 + zero, 4 + zero), scr!)
+    show ("ASHIFTLEFT", ASHIFTLEFT (zero - 3, 28 + zero), scr!)
+    --}}}
+    --{{{  REAL32
+    VAL []REAL32 vs IS [0.0 (REAL32), -0.0 (REAL32), 1.0 (REAL32), -2.5 (REAL32), 1.0E+15 (REAL32), 1.5E-38 (REAL32), 6.25 (REAL32)]:
+    SEQ i = 0 FOR SIZE vs
+      REAL32 v:
+      INT e:
+      REAL32 f:
+      SEQ
+        v := vs[i]
+        show.r32 ("ABS", ABS (v), scr!)
+        show.r32 ("MINUSX", MINUSX (v), scr!)
+        show.r32 ("MULBY2", MULBY2 (v), scr!)
+        show.r32 ("DIVBY2", DIVBY2 (v), scr!)
+        show.r32 ("SCALEB 5", SCALEB (v, 5 + zero), scr!)
+        show.r32 ("SCALEB -200", SCALEB (v, zero - 200), scr!)
+        show.r32 ("COPYSIGN", COPYSIGN (2.0 (REAL32), v), scr!)
+        show.r32 ("NEXTAFTER up", NEXTAFTER (v, 1.0E+30 (REAL32)), scr!)
+        show.r32 ("NEXTAFTER down", NEXTAFTER (v, -1.0E+30 (REAL32)), scr!)
+        show.r32 ("FPINT", FPINT (v), scr!)
+        show.r32 ("SQRT of square", SQRT (ABS (v) * ABS (v)), scr!)
+        IF
+          v = 0.0 (REAL32)
+            SKIP			-- an error on every target
+          TRUE
+            SEQ
+              e, f := FLOATING.UNPACK (v)
+              show ("FLOATING.UNPACK exponent", e, scr!)
+              show.r32 ("FLOATING.UNPACK fraction", f, scr!)
+        show ("IEEECOMPARE with 1.0", IEEECOMPARE (v, 1.0 (REAL32)), scr!)
+        IF
+          ISNAN (v) OR NOTFINITE (v)
+            scr ! '?'
+          ORDERED (v, v)
+            SKIP
+    show.r32 ("LOGB 6.25", LOGB (6.25 (REAL32) * (REAL32 ROUND one)), scr!)
+    show.r32 ("LOGB 0.1", LOGB (0.1 (REAL32) * (REAL32 ROUND one)), scr!)
+    --}}}
+    --{{{  REAL64
+    VAL []REAL64 vs IS [0.0 (REAL64), -0.0 (REAL64), 1.0 (REAL64), -2.5 (REAL64), 1.0E+150 (REAL64), 3.0E-308 (REAL64), 6.25 (REAL64)]:
+    SEQ i = 0 FOR SIZE vs
+      REAL64 v:
+      INT e:
+      REAL64 f:
+      SEQ
+        v := vs[i]
+        show.r64 ("DABS", DABS (v), scr!)
+        show.r64 ("DMINUSX", DMINUSX (v), scr!)
+        show.r64 ("DMULBY2", DMULBY2 (v), scr!)
+        show.r64 ("DDIVBY2", DDIVBY2 (v), scr!)
+        show.r64 ("DSCALEB 5", DSCALEB (v, 5 + zero), scr!)
+        show.r64 ("DSCALEB -1100", DSCALEB (v, zero - 1100), scr!)
+        show.r64 ("DCOPYSIGN", DCOPYSIGN (2.0 (REAL64), v), scr!)
+        show.r64 ("DNEXTAFTER up", DNEXTAFTER (v, 1.0E+300 (REAL64)), scr!)
+        show.r64 ("DNEXTAFTER down", DNEXTAFTER (v, -1.0E+300 (REAL64)), scr!)
+        show.r64 ("DFPINT", DFPINT (v), scr!)
+        show.r64 ("DSQRT of square", DSQRT (DABS (v) * DABS (v)), scr!)
+        IF
+          v = 0.0 (REAL64)
+            SKIP
+          TRUE
+            SEQ
+              e, f := DFLOATING.UNPACK (v)
+              show ("DFLOATING.UNPACK exponent", e, scr!)
+              show.r64 ("DFLOATING.UNPACK fraction", f, scr!)
+        show ("DIEEECOMPARE with 1.0", DIEEECOMPARE (v, 1.0 (REAL64)), scr!)
+    show.r64 ("DLOGB 6.25", DLOGB (6.25 (REAL64) * (REAL64 ROUND one)), scr!)
+    --}}}
+:

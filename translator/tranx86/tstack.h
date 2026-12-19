@@ -77,6 +77,8 @@ struct TAG_arch_t;
 	extern void tstack_setprim (tstack *stack, int prim, struct TAG_arch_t *arch);
 	extern void tstack_setsec (tstack *stack, int sec, struct TAG_arch_t *arch);
 	extern int tstack_newreg (tstack *stack);
+	extern int tstack_primdiff (int prim);
+	extern int tstack_secdiff (int sec, int *diff);
 #endif	/* !__TSTACK_C */
 
 extern void constmap_cleanup (tstack *stack);

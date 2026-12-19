@@ -1,0 +1,26 @@
+--
+--	sdlcompat.occ -- the older interfaces of the raster display
+--	Copyright (C) 2026 The Razor developers
+--
+--	This library is free software; you can redistribute it and/or
+--	modify it under the terms of the GNU Lesser General Public
+--	License as published by the Free Software Foundation, either
+--	version 2 of the License, or (at your option) any later version.
+--
+--	This library is distributed in the hope that it will be useful,
+--	but WITHOUT ANY WARRANTY; without even the implied warranty of
+--	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+--	Lesser General Public License for more details.
+--
+--	You should have received a copy of the GNU Lesser General Public
+--	License along with this library.  If not, see
+--	<http://www.gnu.org/licenses/>.
+--
+
+-- The interfaces that came before raster.display (SDLRaster, miniraster)
+-- are a layer on top of it in the SDL raster library, and that layer is the
+-- same on top of the display in a web page.  So it is not written again:
+-- this is the source of the SDL library, compiled as it stands.  What it
+-- takes from the SDL binding and the display it names are given to it under
+-- the names it uses (see the Makefile).
+#INCLUDE "sdlrcompat.occ"

@@ -1,0 +1,28 @@
+--
+--	sptest.occ -- the host i/o library on a program with the (fs, ts)
+--	top-level interface: prints its command line, writes a file with a
+--	relative name, ends through so.exit
+--
+#INCLUDE "hostio.module"
+
+PROC main (CHAN OF SP fs, ts)
+  [256]BYTE line:
+  INT len:
+  BYTE result:
+  INT32 stream:
+  SEQ
+    so.commandline (fs, ts, sp.whole.commandline, len, line, result)
+    so.write.string (fs, ts, "args=[")
+    so.write.string (fs, ts, [line FOR len])
+    so.write.string.nl (fs, ts, "]")
+    so.open (fs, ts, "sptest-out.txt", spt.text, spm.output, stream, result)
+    IF
+      result = spr.ok
+        SEQ
+          so.puts (fs, ts, stream, "written by sptest", result)
+          so.close (fs, ts, stream, result)
+          so.write.string.nl (fs, ts, "file written")
+      TRUE
+        so.write.string.nl (fs, ts, "cannot open the file")
+    so.exit (fs, ts, sps.success)
+:

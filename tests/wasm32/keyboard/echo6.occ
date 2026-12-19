@@ -1,0 +1,18 @@
+--
+--	echo6.occ -- reads six keys and writes each back; what is not a
+--	printable character is written as '#' (so the 255 that the keyboard
+--	channel gives at the end of the input, and after it, can be seen)
+--
+PROC main (CHAN BYTE kyb?, scr!, err!)
+  SEQ
+    SEQ i = 0 FOR 6
+      BYTE ch:
+      SEQ
+        kyb ? ch
+        IF
+          (ch >= ' ') AND (ch < 127)
+            scr ! ch
+          TRUE
+            scr ! '#'
+    scr ! '*n'
+:

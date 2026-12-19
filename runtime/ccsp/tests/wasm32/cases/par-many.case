@@ -1,0 +1,5 @@
+# par-many (par.c)
+args: par-many
+status: 0
+stdout:
+| main: 100 processes have ended, sum = 4950

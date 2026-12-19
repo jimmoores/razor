@@ -1,0 +1,16 @@
+--
+--	args.occ -- prints its arguments, as the host i/o library gives them
+--
+#INCLUDE "hostio.module"
+
+PROC main (CHAN OF SP fs, ts)
+  [200]BYTE line:
+  INT len:
+  BYTE result:
+  SEQ
+    so.commandline (fs, ts, sp.short.commandline, len, line, result)
+    so.write.string (fs, ts, "arguments: [")
+    so.write.string (fs, ts, [line FOR len])
+    so.write.string.nl (fs, ts, "]")
+    so.exit (fs, ts, sps.success)
+:

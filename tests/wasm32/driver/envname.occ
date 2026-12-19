@@ -1,0 +1,23 @@
+--
+--	envname.occ -- whether RAZOR_WASM_NAME is in the environment of the
+--	program.  The launcher of a program started through a symbolic link
+--	gives the host the name of the link in it, and Razor's host makes
+--	that argument 0 and leaves the variable out of the environment.
+--
+#INCLUDE "hostio.module"
+
+PROC envname (CHAN OF SP fs, ts)
+  [256]BYTE value:
+  INT len:
+  BYTE result:
+  SEQ
+    so.getenv (fs, ts, "RAZOR_WASM_NAME", len, value, result)
+    IF
+      result = spr.ok
+        SEQ
+          so.write.string (fs, ts, "RAZOR_WASM_NAME=")
+          so.write.string.nl (fs, ts, [value FOR len])
+      TRUE
+        so.write.string.nl (fs, ts, "no RAZOR_WASM_NAME")
+    so.exit (fs, ts, sps.success)
+:

@@ -1,0 +1,10 @@
+# bcall-sleep-event (bcall.c)
+args: bcall-sleep-event
+status: 0
+stdout:
+| A: B.take (x)
+| host: the scheduler waits for a timeout, and for the events 0x100; puts 79 in the box and signals 0x100
+| A: x = 79
+| B: its delay is over
+| main: both have ended
+| host: has not been asked to wait: yes

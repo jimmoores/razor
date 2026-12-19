@@ -1,0 +1,8 @@
+# bcall-wait-outside (bcall.c)
+args: bcall-wait-outside
+status: 1
+stdout:
+| main: outside a blocking call ccsp_wasm_bcall_retry () is 0: yes
+| main: C.wait.outside ()
+stderr:
+| KRoC: ccsp_wasm_bcall_wait () called outside a blocking call.

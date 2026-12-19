@@ -1,0 +1,30 @@
+=== input a
+--- stdout
+--- stderr
+KRoC: floating-point error (overflow, inexact result) in PROC "main" in file "fp-overflow.occ" line 57
+KRoC: application error, stopped. (floaterr)
+--- status 1
+=== input b
+--- stdout
+--- stderr
+KRoC: floating-point error (overflow, inexact result) in PROC "main" in file "fp-overflow.occ" line 64
+KRoC: application error, stopped. (floaterr)
+--- status 1
+=== input c
+--- stdout
+--- stderr
+KRoC: floating-point error (overflow, inexact result) in PROC "main" in file "fp-overflow.occ" line 71
+KRoC: application error, stopped. (floaterr)
+--- status 1
+=== input d
+--- stdout
+--- stderr
+KRoC: floating-point error (overflow, inexact result) in PROC "main" in file "fp-overflow.occ" line 82
+KRoC: application error, stopped. (floaterr)
+--- status 1
+=== input e
+--- stdout
+--- stderr
+KRoC: floating-point error (overflow, inexact result) in PROC "main" in file "fp-overflow.occ" line 94
+KRoC: application error, stopped. (floaterr)
+--- status 1

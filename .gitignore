@@ -9,6 +9,7 @@
 *.module
 *.a
 *.so
+*.wasm
 *~
 GEMINI.md
 CLAUDE.md
@@ -39,12 +40,16 @@ bin/razor
 bin/razor-setup.sh
 bin/razor-setup.csh
 bin/occbuild
+bin/razor-wasm-run
 tests/cgtests/cgtest??
 tests/hereticc/hereticc
 tests/occbench/benchmarks/fft2
 tests/occbench/benchmarks/fft2-noresched
 tests/occbench/benchmarks/fft3
 tests/occbench/benchmarks/mandelbrot
+tests/occbench/benchmarks/*.log
+tests/occbench/benchmarks/*.trs
+tests/occbench/test-suite.log
 
 # Module library source auto-generated things
 stdlib/useful/libsrc/format-gen.occ
@@ -60,6 +65,7 @@ runtime/ccsp/include/ccsp_cif_stubs.h
 runtime/ccsp/include/ccsp_config.h
 runtime/ccsp/include/kitable.h
 runtime/ccsp/include/stamp-h2
+runtime/wasmhost/host-files.stamp
 
 # Built demo targets
 examples/demos/bar/bb

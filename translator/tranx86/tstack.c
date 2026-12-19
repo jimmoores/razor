@@ -285,6 +285,51 @@ void tstack_setsec (tstack *stack, int sec, arch_t *arch)
 	return;
 }
 /*}}}*/
+/*{{{  int tstack_primdiff (int prim)*/
+/*
+ *	returns the entry of the stack-adjustment table that tstack_setprim() uses for
+ *	a primary instruction (16 + n means: the stack is emptied, then n are pushed).
+ *	For code generators that keep their own account of the stack depth.
+ */
+int tstack_primdiff (int prim)
+{
+	if ((prim < 0) || (prim >= (int)(sizeof (tsdiff_prim) / sizeof (tsdiff_prim[0])))) {
+		return 0;
+	}
+	return tsdiff_prim[prim];
+}
+/*}}}*/
+/*{{{  int tstack_secdiff (int sec, int *diff)*/
+/*
+ *	stores in `diff' the entry of the stack-adjustment tables that tstack_setsec()
+ *	uses for a secondary instruction and returns 1; returns 0 for the instructions
+ *	that tstack_setsec() leaves alone, and for those the tables have no entry for.
+ */
+int tstack_secdiff (int sec, int *diff)
+{
+	if (sec < 0) {
+		return 0;
+	}
+	if (sec == I_NULL) {
+		*diff = 1;
+	} else if ((sec >= 0x200) && (sec <= 0x2ff)) {
+		if ((sec - 0x200) >= (int)(sizeof (tsdiff_sec_twocodes) / sizeof (tsdiff_sec_twocodes[0]))) {
+			return 0;
+		}
+		*diff = tsdiff_sec_twocodes[sec - 0x200];
+	} else if ((sec >= 0xe0) && (sec <= 0xef)) {
+		*diff = tsdiff_sec_ecodes[sec - 0xe0];
+	} else if (sec > 0xb0) {
+		return 0;
+	} else {
+		if (sec >= (int)(sizeof (tsdiff_sec) / sizeof (tsdiff_sec[0]))) {
+			return 0;
+		}
+		*diff = tsdiff_sec[sec];
+	}
+	return 1;
+}
+/*}}}*/
 /*{{{  int tstack_newreg (tstack *stack)*/
 /*
  *	returns a new register

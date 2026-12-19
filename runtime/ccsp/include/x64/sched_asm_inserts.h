@@ -265,6 +265,36 @@ extern void ccsp_dispatch_process (sched_t *sched, word *Wptr) __attribute__((no
 	} while (0)
 /*}}}*/
 
+/*{{{  dispatch */
+/*
+ * On this architecture the scheduler and ccsp_restore_context () do not
+ * return: they switch to the next process themselves.  An architecture
+ * that cannot do that (WebAssembly) makes them return a value that says
+ * which process continues, and its versions of the following macros pass
+ * that value down to the code that called the kernel.  Here each of them
+ * is just the statement it stands for; wasm32/sched_asm_inserts.h
+ * describes them one by one.
+ */
+#define K_DISPATCH_NORETURN			NO_RETURN
+#define K_DISPATCH(call)			call
+#define K_DISPATCH_DONE()			return
+#define K_DISPATCH_CALLER()			return
+#define K_DEFER_RESTORE(s, w)			ccsp_restore_context (s, w)
+#define K_RESTORE_IF(s, w, call)		call
+#define K_DEFER_SCHEDULE(s)			kernel_scheduler (s)
+#define K_SCHEDULE_IF_NONE(s, assignment)	assignment
+#define K_X_CALL_MAY_STOP			ccsp_ignore_errors
+/*}}}*/
+
+/*{{{  scheduler */
+/* what the scheduler does at the top of its loop, when it has nothing to
+ * run, and when the program has asked to end */
+#define K_SCHED_POLL(s, call)			call
+#define K_SCHED_PAUSE(s)			ccsp_safe_pause (s)
+#define K_SHUTDOWN_REQUESTED(s)			ccsp_kernel_exit (0, 0)
+#define K_SHUTDOWN_IDLE()			_exit (0)
+/*}}}*/
+
 /*{{{  entry and label functions */
 /* K_ENTRY: kernel boot dispatch (Phase 2).
  * Calls the noreturn ccsp_kernel_enter helper in x64_cif.S, which
