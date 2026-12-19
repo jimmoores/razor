@@ -41,7 +41,7 @@
 #include <malloc.h>
 #endif
 
-#ifndef WIN32
+#if !defined(WIN32) && !defined(__wasi__)
 #include <sys/wait.h>
 #endif
 
@@ -78,9 +78,13 @@ extern char *getenv(const char *name);
  */
 int dump_elf (rtl_chain *rtl_code, char *sourcefile, char *filename, arch_t *arch)
 {
-#ifdef WIN32
+#if defined(WIN32)
 	/* Windows doesn't have execlp (or as, for that matter). */
 	fprintf (stderr, "%s: ELF output is not supported on Windows\n");
+	return -1;
+#elif defined(__wasi__)
+	/* a tranx86 that is itself a WebAssembly program cannot start an assembler */
+	fprintf (stderr, "%s: ELF output is not supported when tranx86 runs as WebAssembly\n", progname);
 	return -1;
 #else
 	int status;

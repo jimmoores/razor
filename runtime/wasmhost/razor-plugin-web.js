@@ -342,9 +342,20 @@ const RazorWebPlugin = (rt) => {
 	let nextQueue = 1;
 
 	const now = () => Math.round(view.performance.now()) | 0;
+	/*
+	 * The time of an event is never before that of the one recorded
+	 * before it.  The times that browsers give events do go back: Firefox
+	 * gives mouseenter and mouseover the time at which it makes them, and
+	 * the mousemove that follows the earlier time of the input.
+	 */
+	let lastTime = 0;
 	const record = (type, target, time) => {
 		const ev = new Array(F.COUNT).fill(0);
 
+		if (time < lastTime) {
+			time = lastTime;
+		}
+		lastTime = time;
 		ev[F.TYPE] = type;
 		ev[F.TARGET] = target;
 		ev[F.TIME] = time;

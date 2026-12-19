@@ -350,7 +350,9 @@ PROC test.paths (VAL DOM.NODE canvas, INT checks, failures, CHAN BYTE out!)
     canvas.get.pixel (canvas, 56, 40, colour)
     check ((((colour >> 24) /\ #FF) >= 128) AND ((colour /\ #FFFFFF) = GREEN), "the rim", checks, failures, out!)
     count.drawn (canvas, 43, 33, 15, 15, drawn)
-    check ((drawn > 30) AND (drawn < 80), "about as many pixels as a circle of that radius has", checks, failures, out!)
+    -- (how many pixels the smoothed edge of a line touches differs between
+    -- browsers: about 65 of these 225 in Chrome and Firefox, about 90 in WebKit)
+    check ((drawn > 30) AND (drawn < 120), "about as many pixels as a circle of that radius has", checks, failures, out!)
     --}}}
 :
 --}}}
@@ -711,7 +713,8 @@ PROC test.server (VAL DOM.NODE canvas, INT checks, failures, CHAN BYTE out!)
     check.pixel (canvas, 44, 6, SOLID \/ #FFCC00, "draw.fill.colour, draw.fill.circle", checks, failures, out!)
     check.pixel (canvas, 56, 6, NOTHING, "draw.stroke.circle: not its centre", checks, failures, out!)
     count.drawn (canvas, 51, 1, 11, 11, drawn)
-    check ((drawn > 16) AND (drawn < 60), "but its rim", checks, failures, out!)
+    -- (about 40 of these 121 in Chrome and Firefox, about 63 in WebKit)
+    check ((drawn > 16) AND (drawn < 80), "but its rim", checks, failures, out!)
     count.drawn (canvas, 20, 16, 20, 16, drawn)
     check (drawn > 30, "draw.font, draw.fill.text", checks, failures, out!)
     canvas.measure.text (canvas, "MM", w)
