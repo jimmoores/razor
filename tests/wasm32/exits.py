@@ -104,7 +104,9 @@ PROGRAMS = [
 	("soexitpar", same(0, b"before\n"), {}),
 	("oom", same(t.BAD_EXIT, matches(rb"before\n\.+"), matches(NOMEM)), {}),
 	("oombig", same(t.BAD_EXIT, b"before\n", matches(NOMEM)), {}),
-	("deeprec", same(t.BAD_EXIT, b"before\n", matches(NOMEM)), {"limit": 60, "cpu": 30}),
+	# (it recurses until memory runs out, which is all processor time: about
+	# a minute of it on an Apple M-series machine under node 25)
+	("deeprec", same(t.BAD_EXIT, b"before\n", matches(NOMEM)), {"limit": 240, "cpu": 180}),
 	("bigvs", same(0, b"before\nafter\n"), {}),
 	("ctrap0", trap(b"unreachable"), C),
 	("ctrap1", trap(b"unreachable"), C),
