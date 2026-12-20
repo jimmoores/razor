@@ -122,7 +122,7 @@ without changing any of the native files:
 | `lib/razor/wasm32-unknown-wasi/` | the kernel, `libkrocif`, `rtsmain.o` and the C parts of the libraries; `pkgconfig/ccsp-1.6.pc` for C code of this target (no setup script puts it on `PKG_CONFIG_PATH`) |
 | `lib/razor/wasm32-unknown-wasi/razor/wasm32-unknown-wasi-examples/` | the examples: each program is a `.wasm` file with its launcher script, the web examples also have their pages |
 | `share/razor/wasm32-unknown-wasi-vtlib/`, `-vtinclude/` | the occam libraries and their modules |
-| `share/razor/wasm/` | the JavaScript host (`razor-node.mjs`, `razor-rt.js`, the page, the packer, the plug-in of the web library) |
+| `share/razor/wasm/` | the JavaScript host (`razor-node.mjs`, `razor-rt.js`, the page, the packer, the plug-in of the web library), and Razor's own linker with what makes its image (`razor-link.js`, `razor-link.mjs`, `razor-image.mjs`: section 3) |
 | `share/razor/doc/wasm32-unknown-wasi-api/` | the pages that `occamdoc` makes of the occam libraries for this target, the web library included (a native installation has its own in `share/razor/doc/api`) |
 | `share/man/man1/wasm32-unknown-wasi-*.1`, `share/man/man3/wasm32-unknown-wasi-*.3` | the manual pages of the tools and the libraries: the native ones, under names with the target as prefix |
 
@@ -185,6 +185,9 @@ additions and differences:
 | `--html` | also write `hello.html`, a page that runs the program (section 4.2) |
 | `--cc-opts=OPTS` | options for the WebAssembly C compiler.  The driver compiles with `-O2`; a level given here wins.  The program is linked without debugging information unless `OPTS` contains `-g` (a hello world is about 89 KB without, 660 KB with: section 8.4) |
 | `-k` | keep the C that `tranx86` wrote (`hello.tce.c`) |
+| `--direct` | translate to WebAssembly without the C compiler ("Without the C compiler" below); `--via-c` is the opposite, and the default |
+| `--link-image FILE` | link with the image `FILE` and Razor's own linker, without the linker of the C compiler; implies `--direct` |
+| `--image` | write an image for `--link-image` to the file that `-o` names |
 | `-d` | debugging information: run-time errors name the `PROC`, the file and the line |
 | `-S`, `-H` | STOP and HALT error modes, as natively |
 | `-P` | a scheduling point at the end of every loop (section 5.1) |
@@ -207,6 +210,77 @@ Environment variables:
 | `RAZOR_WASM_RUNNER` | the command that a launcher script runs the program with, instead of the installed runner (for example `wasmtime --dir=.`); it gets the `.wasm` file and the arguments, and, when the script was started through a symbolic link, the name of the link in `RAZOR_WASM_NAME` (Razor's host makes that argument 0 and leaves it out of the program's environment) |
 | `RAZOR_NODE` | the node that the runner and `--html` use, instead of the one configure found |
 | `RAZOR_WASM_PLUGINS` | further plug-ins of the host (section 6.4), separated as in `PATH` |
+| `RAZOR_WASM_DIRECT` | set to anything but `0` or `no`: `--direct` is the default |
+| `RAZOR_WASM_IMAGE` | the image to link with, as `--link-image` |
+
+### Without the C compiler
+
+    wasm32-unknown-wasi-razor --direct -o hello hello.occ
+
+With `--direct`, `tranx86` writes the WebAssembly of a module itself, as
+an object file, where it otherwise writes C for the C compiler to make
+that object file of (section 8.1).  The program is the same in everything
+this manual describes: the same kernel and libraries, the same hosts,
+errors, messages and arithmetic.  Object files of the two kinds link
+into one program, so a program translated this way uses the installed
+libraries as they are, and may have modules of either kind.
+
+What differs:
+
+- compiling takes a fraction of the time, and time in proportion to the
+  size of the program rather than to the size of its largest `PROC`
+  (section 8.4);
+- there is no C to keep (`-k`), and `--cc-opts` reaches only the link
+  and the C files of the program;
+- there is no debugging information for the occam code
+  (`--cc-opts=-g`); the names of its functions are there as before;
+- programs run at the same speed in what was measured (section 8.4).
+  The C compiler optimises and the translator does not, but the code is
+  of a kind that leaves an optimiser little to do, and the WebAssembly
+  engine compiles it again anyway.
+
+`RAZOR_WASM_DIRECT=1` in the environment makes `--direct` the default
+for the driver and so for `occbuild`: `RAZOR_WASM_DIRECT=1 make` builds a
+package, or the libraries of Razor itself, that way.
+
+### Without its linker either
+
+A program is still linked by the linker of the C compiler, which a
+machine that only compiles occam need not have: a web page that compiles
+occam, for one.  For that Razor has a linker of its own, written in
+JavaScript, which links what `tranx86 --wasm-object` writes and nothing
+else:
+
+    wasm32-unknown-wasi-razor --image -o razor-image.wasm
+    wasm32-unknown-wasi-razor --link-image razor-image.wasm -o hello hello.occ
+
+`--image` makes the *image*: the run-time system and everything of the
+installed libraries that is written in C, linked once, by the linker of
+the C compiler, into a module that exports all it defines.  `--link-image
+FILE` (or `RAZOR_WASM_IMAGE=FILE` in the environment) then builds
+programs with nothing of the wasi-sdk: it implies `--direct`, and the
+driver has node run `razor-link.mjs` on the objects of the program, the
+image, and the occam libraries that the program uses.  The program is
+the image with the program's code and data added: nothing in the image
+moves.
+
+- The occam code of the libraries has to have been translated without
+  the C compiler (Razor built with `RAZOR_WASM_DIRECT=1`): the linker
+  takes the members a program needs from the installed libraries.
+  `--image` says so and stops if a library was compiled through C.  (All
+  of a library cannot go into the image instead: some libraries are
+  alternatives to each other and define the same names.)
+- A program with C code of its own cannot be linked this way.
+- The whole image is in every program, used or not: a hello world is
+  about 270 KB, against 118 KB from the linker of the C compiler, which
+  leaves out what is not used.
+- In a build tree (`--in-tree`), `--image` puts in the run-time system
+  only, not the C code of the libraries.
+
+In a page or anywhere else without the driver, `razor-link.js` is the
+linker itself (`RazorLink.link (image, objects, { libraries })`, on
+arrays of bytes); its head comment says what it is given and how it
+works.
 
 
 ## 4. The hosts
@@ -673,7 +747,7 @@ native build has:
 |---|---|
 | `runtime/ccsp` | the kernel's own harness: one C program, `ktest`, linked with the wasm32 kernel and run on each of its 83 cases (`runtime/ccsp/tests/wasm32/cases`: 82 tests of the kernel and a check of their list); and the quick run of the unit tests of the instruction header (`translator/tranx86/tests/wasm32-ops/run-tests.sh --quick --wasm-only`): every operation against a reference, in 12 builds for wasm32 (`-O0` and `-O2`, with and without `-fno-strict-aliasing`, three configurations of the header), with a tenth of the random cases |
 | `runtime/wasmhost` | the host's own tests (204), with a C stand-in for a program: launcher, terminal, page, packer, server |
-| `tests/cgtests` | the 78 code-generation tests, each judged by the number of checks it reports (`expected-counts`); `cgtest98` is an expected failure on every 4-byte-word target (i386 fails it the same way); and the translator's 30 occam tests (`translator/tranx86/tests/wasm32-occam`, `wasm32-occam.test`) |
+| `tests/cgtests` | the 78 code-generation tests, each judged by the number of checks it reports (`expected-counts`); `cgtest98` is an expected failure on every 4-byte-word target (i386 fails it the same way); and the translator's 30 occam tests (`translator/tranx86/tests/wasm32-occam`, `wasm32-occam.test`), which then run three times more: translated without the C compiler (`wasm32-occam-direct.test`), the same with every floating-point instruction as a call of the run-time system (`-fpcalls`), and linked by Razor's own linker with an image that the test makes (`-image`: the 28 of them that have no C code of their own; skipped unless the libraries of the build were translated without the C compiler) |
 | `tests/occbench` | each benchmark once |
 | `tests/wasm32` | compiled occam programs in every host (launcher, `node:wasi`, wasmtime, page): start-up, every way a program ends, keyboard and screen, timers, blocking calls, scheduling, pages; and what the driver does for this target (`driver.py`) |
 | `stdlib/web/examples` | the 13 checks of the examples of the web library, driven in headless Chrome |
@@ -684,6 +758,13 @@ every random case, the same 12 builds for the build machine, and one more
 per configuration with the sanitizers; `--help` lists its options.  After
 `make install`, `make installcheck` builds and runs programs with the
 installed tools alone (`tests/wasm32/installed.py`).
+
+Everything else is built the way the driver builds by default.  To run
+the tests on programs translated without the C compiler, run `make
+check` with `RAZOR_WASM_DIRECT=1` in the environment (in a directory
+that has built its programs already, after `make clean`); with
+`RAZOR_WASM_IMAGE` naming an image as well, the programs are linked by
+Razor's own linker.  All of `tests/cgtests` passes both ways.
 
 `make check` needs node; without it every test is skipped, not failed.
 The browser tests need Chrome or Chromium, the terminal tests python3, and
@@ -730,6 +811,31 @@ stacks:
 
 The wasi-sdk's clang compiles the C, and the driver links it with
 `libccsp`, `libkrocif`, `rtsmain.o` and the libraries.
+
+With `--wasm-object` (`razor --direct`) the translator writes the object
+file itself (`translator/tranx86/etcwasmobj.c` and `wasmobj.c`; the
+head comment of the first says how).  It is the object file that the C
+would have become, as far as the rest of a program can tell: the same
+functions with the same names and types, the same label descriptors and
+data, in the format that the linker reads.  The header stays the
+definition of the instructions, and the two translations are tested
+against the same expected results.  In this one:
+
+- the evaluation stack is three locals, renamed as the stack moves, so
+  that a push or a pop copies nothing; the floating-point stack is locals
+  of the type that each entry is known to have;
+- an instruction is written in line.  What is rare in it (which
+  exception a floating-point operation raised, directed rounding) is a
+  call of a small function of `libccsp`
+  (`runtime/ccsp/common/occam_wasm_rt.c`), and so is a whole
+  floating-point instruction where the type of an operand is not known
+  when the code is written, which code from the compiler seldom makes
+  happen.  Those functions are made from the macros of the header;
+- WebAssembly has blocks and loops but no jumps.  The code of a function
+  keeps its order: a jump back makes a loop of the code it jumps over, a
+  jump forwards leaves a block that ends at its target, and a jump into
+  a loop (resuming a process inside one is such a jump) sets a local and
+  enters the loop at its start, where that local is looked at.
 
 ### 8.2 Running
 
@@ -778,6 +884,9 @@ one before it can end.
 | `m4/occam-wasm.m4` | the configure part of the target (`OCCAM_WASM_TARGET`) |
 | `bin/razor.in`, `bin/occbuild.in`, `bin/razor-wasm-run.in` | the drivers and the runner |
 | `translator/tranx86/etcwasm.c` | the back end that writes C |
+| `translator/tranx86/etcwasmobj.c`, `wasmobj.c` | the same back end writing an object file instead (`--wasm-object`), and the writer of the file format |
+| `runtime/ccsp/common/occam_wasm_rt.c` | instructions as functions, for that code |
+| `runtime/wasmhost/razor-link.js`, `razor-link.mjs`, `razor-image.mjs` | Razor's own linker and what makes its image |
 | `runtime/ccsp/include/occam_wasm.h`, `occam_wasm_ops.h` | what generated code includes: control flow, kernel interface, and the meaning of each instruction |
 | `runtime/ccsp/include/ccsp_wasm.h` | the interface between generated code, the kernel, blocking externals and the host |
 | `runtime/ccsp/include/wasm32/`, `runtime/ccsp/*/*_wasm32.c` | the kernel's wasm32 configuration |
@@ -817,6 +926,28 @@ A hello world that writes its bytes to the screen channel itself is about
 about 118 KB.  Linked with `--cc-opts=-g` they are about 660 KB and
 690 KB.  The page that `--html` makes of the first is about 210 KB.
 
+Translated without the C compiler (`--direct`, section 3) the same
+programs compile in a tenth of a second or so whatever their size.
+Measured later on the same machine when it was idle, in the same way,
+three times each:
+
+| Program | Through C | `--direct` |
+|---|---|---|
+| `hello_world.occ` | 0.15 to 0.16 s | 0.09 s |
+| `commstime.occ` | 0.19 to 0.20 s | 0.09 to 0.10 s |
+| `cgtest56.occ` | 1.54 to 1.56 s | 0.11 s |
+| `cgtest24.occ` | 5.77 to 5.81 s | 0.17 s |
+| `cgtest26.occ` | 6.35 to 6.40 s | 0.12 s |
+| `cgtest25.occ` | 12.00 to 12.50 s | 0.13 to 0.14 s |
+
+Programs of the two kinds were the same size within 4% (`hello_world`
+118 KB either way, `cgtest25` 601 KB through C and 578 KB direct) and
+ran at the same speed under node: `commstime` 110 to 115 ns per loop
+against 111 to 113 ns, and four small programs that only compute (a
+sieve, a matrix product, a Mandelbrot set in `REAL64` and a loop of
+`PROC` and `FUNCTION` calls) within 5% of each other.  All of
+`tests/cgtests` builds and runs in about two minutes that way.
+
 
 ## 9. Limitations
 
@@ -824,6 +955,15 @@ about 118 KB.  Linked with `--cc-opts=-g` they are about 660 KB and
   Chrome only.  The native regression of the port was also checked on
   Linux (x86_64, aarch64 and i686), but no WebAssembly build has been made
   on Linux, and no other browser has been tried.
+- The translation without the C compiler (`--direct`) has been run on
+  what the tests have: the translator's occam tests, `tests/cgtests`,
+  `tests/wasm32` and the libraries.  A floating-point instruction whose
+  operand has a type that the translator cannot know where it writes the
+  code is a call of the run-time system and several times slower than in
+  line; code from the compiler has that only for a `REAL` that is on the
+  floating-point stack across a jump.  Razor's own linker (`--link-image`)
+  links no C code, and its programs carry the whole run-time system
+  (section 3).
 - The evaluation stack of ETC is three deep, and `occ21` warns `Stack
   overflow` when an expression makes it deeper.  At four entries the
   translator keeps the value.  At five it warns `unexpected tstack

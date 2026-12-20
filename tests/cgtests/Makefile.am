@@ -39,7 +39,10 @@ EXTRA_DIST = \
 	run-tests \
 	check-count \
 	expected-counts \
-	wasm32-occam.test
+	wasm32-occam.test \
+	wasm32-occam-direct.test \
+	wasm32-occam-fpcalls.test \
+	wasm32-occam-image.test
 
 tests = \
 	cgtest00 cgtest01 cgtest02 cgtest03 cgtest04 \
@@ -80,6 +83,13 @@ AM_TESTS_ENVIRONMENT = \
 	KROC_SRC_ROOT='$(KROC_SRC_ROOT)'; KROC_BUILD_ROOT='$(KROC_BUILD_ROOT)'; \
 	export KROC_SRC_ROOT KROC_BUILD_ROOT;
 TESTS += wasm32-occam.test
+# The same programs translated without the C compiler ("razor --direct"),
+# then with floating point as calls of the run-time system, then linked by
+# Razor's own linker with an image (which is skipped unless the libraries
+# of the build were translated that way: RAZOR_WASM_DIRECT=1).  To run the
+# CG tests themselves that way: "make clean" here, then "make check" with
+# RAZOR_WASM_DIRECT=1 in the environment.
+TESTS += wasm32-occam-direct.test wasm32-occam-fpcalls.test wasm32-occam-image.test
 endif
 
 cglib_lib_objs = cglib.tce

@@ -3,6 +3,9 @@
 # The files find each other, and the plug-ins (razor-plugin-*.js), by being
 # in one directory.
 package.json
+razor-image.mjs
+razor-link.js
+razor-link.mjs
 razor-node.mjs
 razor-nodelib.mjs
 razor-pack.mjs

@@ -29,6 +29,14 @@ dependencies and without a build step.
     a web server for this machine, for trying programs with the page
     as it is (razor.html), without packing.
 
+  razor-link.js, razor-link.mjs, razor-image.mjs
+    not a part of what runs a program, but of what makes one where
+    there is no C compiler: a linker for the object files that
+    "tranx86 --wasm-object" writes (the same file under node and in a
+    page), its command for node, and the program that makes the image
+    it links with ("razor --link-image", "razor --image"; docs/wasm.md,
+    section 3).
+
   package.json
     only says that the .js files here are ES modules.
 

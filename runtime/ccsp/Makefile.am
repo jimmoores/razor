@@ -36,10 +36,12 @@ if CCSP_WASM32
 userproc_o = common/userproc_wasm32.o
 bsyscalls_o = kernel/bsyscalls_wasm32.o
 deadlock_o = kernel/deadlock_wasm32.o
+wasmrt_o = common/occam_wasm_rt.o
 else
 userproc_o = common/userproc.o
 bsyscalls_o = kernel/bsyscalls.o
 deadlock_o = kernel/deadlock.o
+wasmrt_o =
 endif
 
 libccsp_a_SOURCES =
@@ -52,6 +54,7 @@ libccsp_a_LIBADD = \
 	$(userproc_o) \
 	$(bsyscalls_o) \
 	$(deadlock_o) \
+	$(wasmrt_o) \
 	kernel/dynproc.o \
 	kernel/entry.o \
 	kernel/sched.o \

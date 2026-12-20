@@ -325,6 +325,22 @@ debugrazor=0
 dumpxml=
 usenocc=
 makehtml=
+# WebAssembly: the translator writes the object file itself (--direct), or
+# C for the target's compiler (--via-c, the default unless RAZOR_WASM_DIRECT
+# is set to something other than 0)
+wasmdirect=
+case "${RAZOR_WASM_DIRECT:-0}" in
+	0 | no | NO | "")
+		;;
+	*)
+		wasmdirect=yes
+		;;
+esac
+wasmdirect_asked=
+# WebAssembly: an image to link with instead of with the linker of the C
+# compiler (--link-image, or RAZOR_WASM_IMAGE), and --image, which makes one
+wasmimage="${RAZOR_WASM_IMAGE:-}"
+makeimage=
 nocc="@NOCCHOME@/nocc"
 noccopts="--specs-file @NOCCHOME@/nocc.specs.xml"
 linkstatic=0
@@ -362,7 +378,7 @@ case " $* " in
 			shift
 			nargs=$((nargs - 1))
 			;;
-		-o | --in-tree | --octran-opts | --oc-opts | --cc-opts | --nocc-opts | --linkcc)
+		-o | --in-tree | --octran-opts | --oc-opts | --cc-opts | --nocc-opts | --linkcc | --link-image)
 			set -- "$@" "$arg"
 			if [ $nargs -gt 0 ]; then
 				set -- "$@" "$1"
@@ -456,7 +472,7 @@ do
 		;;
 	# These options have mandatory values.  Since we didn't find an = sign,
 	# the value must be in the next argument
-	--in-tree | --octran-opts | --oc-opts | --cc-opts | --nocc-opts | --linkcc)
+	--in-tree | --octran-opts | --oc-opts | --cc-opts | --nocc-opts | --linkcc | --link-image)
 		optarg=$1
 		shift
 		;;
@@ -909,6 +925,27 @@ do
 		usenocc=1
 		;;
 		#}}}
+		#{{{  --direct, --via-c  how the code of a WebAssembly program is made
+	--direct)
+		wasmdirect=yes
+		wasmdirect_asked=yes
+		;;
+	--via-c)
+		wasmdirect=
+		wasmimage=
+		;;
+		#}}}
+		#{{{  --link-image*, --image  linking a WebAssembly program without the linker of the C compiler
+	--link-image*)
+		wasmimage="$optarg"
+		wasmdirect=yes
+		wasmdirect_asked=yes
+		;;
+	--image)
+		makeimage=yes
+		wasmdirect_asked=yes
+		;;
+		#}}}
 		#{{{  --html  also write a web page that runs the program (WebAssembly)
 	--html)
 		makehtml=yes
@@ -966,6 +1003,14 @@ case "$target_cpu" in
 			printf '%s: --html needs node, and none was found when Razor was configured: set RAZOR_NODE\n' "$progname" 1>&2
 			exit 1
 		fi
+		# linking with an image is linking what the translator wrote
+		if [ "X$wasmimage" != "X" ]; then
+			wasmdirect=yes
+			if [ "X$wasmnode" = "Xno" ]; then
+				printf '%s: linking with an image needs node, and none was found when Razor was configured: set RAZOR_NODE\n' "$progname" 1>&2
+				exit 1
+			fi
+		fi
 		# -k keeps the C that the translator writes; there is no
 		# assembler source to ask the translator for as well
 		octranopts=$(printf '%s' "$octranopts" | $SED -e 's/ -es$//' -e 's/ -es / /g')
@@ -985,6 +1030,12 @@ case "$target_cpu" in
 		esac
 		;;
 	*)
+		if [ $wasmdirect_asked ]; then
+			printf '%s: --direct, --link-image and --image are for WebAssembly programs (see --target)\n' "$progname" 1>&2
+			exit 1
+		fi
+		wasmdirect=
+		wasmimage=
 		if [ $makehtml ]; then
 			printf '%s: --html is for WebAssembly programs (see --target)\n' "$progname" 1>&2
 			exit 1
@@ -1175,6 +1226,39 @@ if [ $showcflags ]; then
 	printf '%s\n' "$extcflags"
 	exit 0
 fi
+#{{{  WebAssembly: --image writes the image that programs are linked with by --link-image
+if [ $makeimage ]; then
+	if [ "X$wasmnode" = "Xno" ]; then
+		printf '%s: --image needs node, and none was found when Razor was configured: set RAZOR_NODE\n' "$progname" 1>&2
+		exit 1
+	fi
+	if [ "X$outfile" = "X" ]; then
+		printf '%s: --image needs the name of the file to write (-o)\n' "$progname" 1>&2
+		exit 1
+	fi
+	# The run-time system, and of every occam library that is installed
+	# what is written in C.  (In a build tree: the run-time system only.)
+	set -- -o "$outfile" --cc "$cc" --object "$rtsmain"
+	if [ "$intree" = "" ]; then
+		set -- "$@" --lib "$razor_archlibdir/libkrocif.a" --lib "$razor_archlibdir/libccsp.a"
+		for lib in "$razor_archlibdir"/liboccam_*.a; do
+			if [ -f "$lib" ]; then
+				set -- "$@" --occam "$lib"
+			fi
+		done
+	else
+		set -- "$@" --lib "$intree/runtime/libkrocif/libkrocif.a" --lib "$intree/runtime/ccsp/libccsp.a"
+	fi
+	for opt in $wasmldopts; do
+		set -- "$@" --link "$opt"
+	done
+	if [ $verbose ]; then
+		printf '%s %s/razor-image.mjs %s\n' "$wasmnode" "$wasmhostdir" "$*" 1>&2
+	fi
+	$wasmnode "$wasmhostdir/razor-image.mjs" "$@"
+	exit $?
+fi
+#}}}
 if [ $showcc ]; then
 	printf '%s\n' "$CC"
 	exit 0
@@ -1300,6 +1384,11 @@ EOF
        --new             Do not wait for blocking syscalls
        --target=TARGET   Compile with the Razor installed for TARGET (e.g. wasm32)
        --html            Also write a web page that runs the program (WebAssembly)
+       --direct          Translate to WebAssembly without the C compiler
+       --via-c           Translate to WebAssembly through C (the default)
+       --link-image FILE Link a WebAssembly program with the image FILE, without
+                         the linker of the C compiler (implies --direct)
+       --image           Write the image for --link-image to the file of -o
   -X6                    Extended input for unhandled CASE inputs (experimental)
 EOF
 	if [ $showall -eq 1 ]; then
@@ -1626,7 +1715,10 @@ for src in $srcs; do
 		fi
 
 		cmd="$octran $octranopts -o $ofile $tfile" # $sfile"
-		if [ "$target_cpu" = "wasm32" ]; then
+		if [ "$target_cpu" = "wasm32" ] && [ $wasmdirect ]; then
+			# the translator writes the object file itself
+			cmd="$octran $octranopts --wasm-object -o $ofile $tfile"
+		elif [ "$target_cpu" = "wasm32" ]; then
 			# for this target the translator writes C, compiled below
 			cmd="$octran $octranopts -o $cfile $tfile"
 		fi
@@ -1658,7 +1750,7 @@ for src in $srcs; do
 #			fi
 #		fi
 		#{{{  WebAssembly: compile the C that the translator wrote
-		if [ "$target_cpu" = "wasm32" ]; then
+		if [ "$target_cpu" = "wasm32" ] && [ ! $wasmdirect ]; then
 			# Like the kernel, the translator's C is compiled without
 			# the compiler's assumptions about aliasing, whatever
 			# --cc-opts asks for.
@@ -1756,6 +1848,30 @@ if [ "$target_cpu" = "wasm32" ] && [ ! $skip_link ]; then
 		fi
 	fi
 	cmd="$cc $ccopts $objs $oclibpath $ocllibs $ocrts $ocrtslibs $extraccopts $ARCH_LDFLAGS $wasmldopts -o $wasmfile"
+	if [ "X$wasmimage" != "X" ]; then
+		# Without the linker of the C compiler: the objects, and the
+		# occam libraries that the program names, with the image.  A
+		# library that is not found as an archive here is one of C
+		# code, which is in the image if it is needed at all.
+		wasmlinklibs=
+		for lib in $ocllibs; do
+			case "$lib" in
+			-l*)
+				for dir in $oclibpath; do
+					case "$dir" in
+					-L*)
+						if [ -f "${dir#-L}/lib${lib#-l}.a" ]; then
+							wasmlinklibs="$wasmlinklibs -l ${dir#-L}/lib${lib#-l}.a"
+							break
+						fi
+						;;
+					esac
+				done
+				;;
+			esac
+		done
+		cmd="$wasmnode $wasmhostdir/razor-link.mjs --image $wasmimage -o $wasmfile $wasmlinklibs $objs"
+	fi
 fi
 #}}}
 if [ $verbose ]; then
@@ -1764,7 +1880,7 @@ fi
 if [ $dorun ]; then
 	$cmd
 	if [ $? -ne 0 ]; then
-		printf '%s: %s failed to link %s\n' "$progname" "$cc" "$efile" 1>&2
+		printf '%s: %s failed to link %s\n' "$progname" "${cmd%% *}" "$efile" 1>&2
 		exit 1;
 	else
 		if [ "$rmoxlink" = "app" ]; then

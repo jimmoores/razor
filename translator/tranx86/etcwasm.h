@@ -25,5 +25,6 @@
  *	returns 0 on success, -1 on failure (having said why on stderr)
  */
 extern int etc_to_wasm_c (etc_chain *etc_code, char *outfile);
+extern int etc_to_wasm_object (etc_chain *etc_code, char *outfile);
 
 #endif	/* !__ETCWASM_H */

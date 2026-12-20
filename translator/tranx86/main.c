@@ -165,6 +165,8 @@ int main (int argc, char **argv)
 	options.mpenable = 0;
 	options.nocc_codegen = 0;
 	options.underflow_error = 0;
+	options.wasm_object = 0;
+	options.wasm_fpcalls = 0;
 	options.etab_filename = NULL;
 	options.etabfile = NULL;
 
@@ -627,6 +629,10 @@ int main (int argc, char **argv)
 				options.use_cttd = 1;
 			} else if (!strcmp (*walk + 2, "underflow-error")) {
 				options.underflow_error = 1;
+			} else if (!strcmp (*walk + 2, "wasm-object")) {
+				options.wasm_object = 1;
+			} else if (!strcmp (*walk + 2, "wasm-fp-calls")) {
+				options.wasm_fpcalls = 1;
 			} else if (!strcmp (*walk + 2, "exporttab")) {
 				i++, walk++;
 				if ((i == argc) || !*walk) {
@@ -788,7 +794,7 @@ int main (int argc, char **argv)
 		switch (options.output_format) {
 		case OUTPUT_ELF:
 		default:
-			if (options.machine_class == CLASS_WASM32) {
+			if ((options.machine_class == CLASS_WASM32) && !options.wasm_object) {
 				/* C source, named so that it cannot collide with a hand-written X.c next to X.occ */
 				strcpy (output_filename + i, ".tce.c");
 			} else {
@@ -796,7 +802,9 @@ int main (int argc, char **argv)
 			}
 			break;
 		case OUTPUT_ASM:
-			if (options.machine_class == CLASS_WASM32) {
+			if ((options.machine_class == CLASS_WASM32) && options.wasm_object) {
+				strcpy (output_filename + i, ".o");
+			} else if (options.machine_class == CLASS_WASM32) {
 				strcpy (output_filename + i, ".tce.c");
 			} else {
 				strcpy (output_filename + i, ".s");
@@ -834,7 +842,7 @@ int main (int argc, char **argv)
 		/* this class is translated to C directly from the ETC code: it has no architecture definition */
 		t_arch = NULL;
 		if (options.verbose) {
-			printf ("using target architecture: wasm32 (C output)\n");
+			printf ("using target architecture: wasm32 (%s)\n", options.wasm_object ? "object file output" : "C output");
 		}
 	} else {
 		t_arch = init_architecture (options.machine_class);
@@ -952,7 +960,11 @@ static int tranx86 (char *infile, char *outfile, arch_t *arch)
 			fprintf (stderr, "%s: error: code for RMoX cannot be translated for %s\n", progname, machine_class_str (options.machine_class));
 			return -1;
 		}
-		if (etc_to_wasm_c (etc_code, outfile) < 0) {
+		if (options.wasm_object) {
+			if (etc_to_wasm_object (etc_code, outfile) < 0) {
+				return -1;
+			}
+		} else if (etc_to_wasm_c (etc_code, outfile) < 0) {
 			return -1;
 		}
 		return 0;
@@ -1269,6 +1281,10 @@ static void usage (FILE *stream)
 	fprintf (stream, "\t--cttd        input compiled with chan-type type descriptions\n");
 	fprintf (stream, "\t--underflow-error\n");
 	fprintf (stream, "\t              treat floating-point underflow as an error\n");
+	fprintf (stream, "\t--wasm-object with -mwasm32: write a WebAssembly object file, not C source\n");
+	fprintf (stream, "\t--wasm-fp-calls\n");
+	fprintf (stream, "\t              with --wasm-object: every floating-point instruction is a call\n");
+	fprintf (stream, "\t              of the run-time system (to test its functions)\n");
 	fprintf (stream, "\t--exporttab <file>\n");
 	fprintf (stream, "\t              write EXPORT table to specified file (removes if none)\n");
 	fprintf (stream, "\t--rmoxmode <type>\n");
@@ -1304,7 +1320,8 @@ static void dump_supported_things (FILE *stream)
 	fprintf (stream, "\t-mppc      select Power-PC target\n");
 	fprintf (stream, "\t-mx64      select x86-64 target\n");
 	fprintf (stream, "\t-maarch64  select ARM64/AArch64 target\n");
-	fprintf (stream, "\t-mwasm32   select WebAssembly (32-bit) target; the output is C source\n");
+	fprintf (stream, "\t-mwasm32   select WebAssembly (32-bit) target; the output is C source,\n");
+	fprintf (stream, "\t           or with --wasm-object an object file\n");
 #ifdef HOST_CPU_IS_I486
 	fprintf (stream, "The -u (CPUID) flag will automatically determine which of -mMMX and -mcmovc these are possible\n");
 #endif

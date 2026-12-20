@@ -12,9 +12,10 @@ DEFS=@DEFS@ @EXTRA_DEFS@ -Wall @CCSP_PIC_CFLAGS@
 EXTRA_DIST = \
 	nmem.c
 
-# WebAssembly has no signals, no pipes and one thread.
+# WebAssembly has no signals, no pipes and one thread; and its code can call
+# the instructions of occam_wasm_ops.h as functions.
 if CCSP_WASM32
-arch_sources = userproc_wasm32.c
+arch_sources = userproc_wasm32.c occam_wasm_rt.c
 else
 arch_sources = userproc.c
 endif

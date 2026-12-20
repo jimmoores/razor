@@ -88,6 +88,7 @@
 #include "etcrtl.h"
 #include "kif.h"
 #include "etcwasm.h"
+#include "wasmobj.h"
 
 /* the target: 4-byte words, time slot of an ALT at workspace offset -6 */
 #define WASM_WORD_BYTES 4
@@ -4021,12 +4022,16 @@ static void emit_module (void)
 }
 /*}}}*/
 /*}}}*/
-/*{{{  int etc_to_wasm_c (etc_chain *etc_code, char *outfile)*/
+/*{{{  output as a WebAssembly object file*/
+#include "etcwasmobj.c"
+/*}}}*/
+/*{{{  static int translate (etc_chain *etc_code, char *outfile, int object)*/
 /*
- *	translates 32-bit ETC code (after etc_preoptimise) into C source in `outfile'.
+ *	translates 32-bit ETC code (after etc_preoptimise) into C source in `outfile',
+ *	or into a WebAssembly object file if `object'.
  *	returns 0 on success, -1 on failure (having said why on stderr)
  */
-int etc_to_wasm_c (etc_chain *etc_code, char *outfile)
+static int translate (etc_chain *etc_code, char *outfile, int object)
 {
 	int i;
 
@@ -4077,20 +4082,31 @@ int etc_to_wasm_c (etc_chain *etc_code, char *outfile)
 	}
 	make_functions ();
 	/*}}}*/
-	/*{{{  write the C*/
-	outf = fopen (outfile, "w");
-	if (!outf) {
-		fprintf (stderr, "%s: error: unable to open %s for writing: %s\n", progname, outfile, strerror (errno));
-		return -1;
+	if (object) {
+		/*{{{  write the object file*/
+		if (object_module (outfile) < 0) {
+			if (n_errors) {
+				fprintf (stderr, "%s: %d error%s: no output written\n", progname, n_errors, (n_errors == 1) ? "" : "s");
+			}
+			return -1;
+		}
+		/*}}}*/
+	} else {
+		/*{{{  write the C*/
+		outf = fopen (outfile, "w");
+		if (!outf) {
+			fprintf (stderr, "%s: error: unable to open %s for writing: %s\n", progname, outfile, strerror (errno));
+			return -1;
+		}
+		emit_module ();
+		if (ferror (outf) || (fclose (outf) != 0)) {
+			fprintf (stderr, "%s: error: failed to write %s: %s\n", progname, outfile, strerror (errno));
+			unlink (outfile);
+			return -1;
+		}
+		outf = NULL;
+		/*}}}*/
 	}
-	emit_module ();
-	if (ferror (outf) || (fclose (outf) != 0)) {
-		fprintf (stderr, "%s: error: failed to write %s: %s\n", progname, outfile, strerror (errno));
-		unlink (outfile);
-		return -1;
-	}
-	outf = NULL;
-	/*}}}*/
 	/*{{{  names for the export table, if one is being written*/
 	for (i = 0; i < nitems; i++) {
 		if ((items[i].kind == WI_MAGIC) && (items[i].a == WM_EXPORT) && options.etab_filename) {
@@ -4112,5 +4128,26 @@ int etc_to_wasm_c (etc_chain *etc_code, char *outfile)
 				progname, nitems, nfuncs, ndescs, data_size, n_ticks, n_noticks);
 	}
 	return 0;
+}
+/*}}}*/
+/*{{{  int etc_to_wasm_c (etc_chain *etc_code, char *outfile)*/
+/*
+ *	translates 32-bit ETC code (after etc_preoptimise) into C source in `outfile'.
+ *	returns 0 on success, -1 on failure (having said why on stderr)
+ */
+int etc_to_wasm_c (etc_chain *etc_code, char *outfile)
+{
+	return translate (etc_code, outfile, 0);
+}
+/*}}}*/
+/*{{{  int etc_to_wasm_object (etc_chain *etc_code, char *outfile)*/
+/*
+ *	translates 32-bit ETC code (after etc_preoptimise) into a WebAssembly object
+ *	file `outfile', which is linked like the one that a compiler makes of the C.
+ *	returns 0 on success, -1 on failure (having said why on stderr)
+ */
+int etc_to_wasm_object (etc_chain *etc_code, char *outfile)
+{
+	return translate (etc_code, outfile, 1);
 }
 /*}}}*/

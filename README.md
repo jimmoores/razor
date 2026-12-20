@@ -184,7 +184,10 @@ It can share its prefix with a native Razor.  The two installations then share 5
 wasm32-unknown-wasi-razor -o hello hello.occ           # or: razor --target=wasm32 ...
 ./hello                                                # runs hello.wasm under node
 wasm32-unknown-wasi-razor --html -o hello hello.occ    # also writes hello.html
+wasm32-unknown-wasi-razor --direct -o hello hello.occ  # without the C compiler: quicker to compile, the same program
 ```
+
+The translator can write the WebAssembly itself (`--direct`) instead of C for the wasi-sdk's compiler, and Razor has a small linker of its own for where there is no C compiler at all, such as a web page that compiles occam (section 3 of [docs/wasm.md](docs/wasm.md)).
 
 [docs/wasm.md](docs/wasm.md) describes the target: what is needed, the hosts, how programs behave compared with native ones, C code and libraries, testing, and how it works.  [docs/wasm-web.md](docs/wasm-web.md) describes the web library (`dom`, `canvas`, `webterm` and a raster display for existing SDL raster programs).
 

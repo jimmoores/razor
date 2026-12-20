@@ -13,6 +13,16 @@ large PROCs) -> linked with `libccsp` (single-threaded wasm32
 configuration), `libkrocif` and `rtsmain.o` -> one `.wasm` file plus a
 launcher script.  `razor --html` also packs a self-contained page.
 
+A second route needs no C compiler: `tranx86 -mwasm32 --wasm-object`
+(`razor --direct`, or `RAZOR_WASM_DIRECT=1` in the environment, which
+`occbuild` passes on) writes the object file itself.  It links like the
+other kind, with the same libraries.  A third step removes the C
+compiler's linker too: `razor --image` links the run-time system and the
+C code of the libraries once into an image, and `razor --link-image
+FILE` (`RAZOR_WASM_IMAGE`) links a program with Razor's own linker
+(`razor-link.js`), which needs the libraries built with
+`RAZOR_WASM_DIRECT=1`.  The C route is the default and the reference.
+
 ## Code map
 
 | Path | What |
@@ -24,6 +34,10 @@ launcher script.  `razor --html` also packs a self-contained page.
 | `bin/occbuild.in` | `RazorWasmToolchain` |
 | `bin/razor-wasm-run.in` | the runner the launcher scripts call |
 | `translator/tranx86/etcwasm.c` | the back end (its head comment explains the translation) |
+| `translator/tranx86/etcwasmobj.c` | its second output, a WebAssembly object file (`--wasm-object`); a part of `etcwasm.c`, which includes it; its head comment explains registers, floating point and control flow |
+| `translator/tranx86/wasmobj.c` | the writer of the object-file format (knows nothing of occam) |
+| `runtime/ccsp/common/occam_wasm_rt.c` | the instructions of the header as functions (`occ_rt_...`), which directly translated code calls for what it does not write in line |
+| `runtime/wasmhost/razor-link.js`, `razor-link.mjs`, `razor-image.mjs` | Razor's own linker (library and command) and what makes its image |
 | `runtime/ccsp/include/ccsp_wasm.h` | the interface: dispositions, labels, kernel calls, blocking calls, host exports |
 | `runtime/ccsp/include/occam_wasm.h`, `occam_wasm_ops.h` | included by generated C: control flow and the meaning of every instruction |
 | `runtime/ccsp/include/wasm32/`, `runtime/ccsp/*/*_wasm32.c` | the kernel's wasm32 configuration |
@@ -58,6 +72,11 @@ Tests of the target (all run by `make check` of a wasm32 build):
   an installation, in that directory:
 
       OCCBUILD="wasm32-unknown-wasi-occbuild --toolchain=kroc" RAZOR=wasm32-unknown-wasi-razor sh run-tests.sh
+
+  `--direct`, `--fp-calls` and `--link-image` run the same programs
+  through the route without the C compiler (`wasm32-occam-direct.test`,
+  `-fpcalls`, `-image`; the last is skipped unless the build's libraries
+  were translated that way);
 
 - `tests/cgtests`: judged by the count of checks (`expected-counts`),
   not only the verdict; cgtest98 is the expected failure;
@@ -97,6 +116,21 @@ a trap that the launcher reports only as `razor: fatal: ...`;
   `ccsp_wasm.h`).  Events are edges.
 - Generated C and the instruction header go together: a change to one
   usually needs the other, and the unit tests of the header.
+- The header is the definition of an instruction, and `etcwasmobj.c`
+  writes most instructions out again in WebAssembly: a change to a macro
+  of the header needs the same change there.  The occam tests have one
+  set of expected results for both; run them both ways
+  (`run-tests.sh`, `--direct`, `--fp-calls`), and `tests/cgtests` with
+  `RAZOR_WASM_DIRECT=1` (after `make clean` there).
+- `etcwasmobj.c` knows the offsets in `ccsp_occam_regs` and
+  `occ_rt_state` and the names and types of the `occ_rt_` functions;
+  `occam_wasm_rt.c` checks the offsets when it is compiled.
+- `razor-link.js` links what `wasmobj.c` writes and nothing else.  If the
+  translator starts to write another kind of relocation or section, the
+  linker has to learn it (the image tests then fail to link).
+- `tranx86` output for the native targets, and the C for wasm32, must
+  not change through work on the object output: both are in `etcwasm.c`
+  and `main.c`.
 - Timing tests (cgtest08, keyboard-and-timer ALTs, deeprec of
   `tests/wasm32`'s exits, the kernel cases with a 100 ms bound on a call
   of `ccsp_wasm_run`: `*-warm`, `ccall-loop-slow`, `ccall-loop-mixed`,

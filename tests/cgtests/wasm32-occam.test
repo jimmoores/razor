@@ -49,4 +49,7 @@ if test "x$RAZOR_WASM_RUNNER" != x; then
 	fi
 fi
 
-exec "${CONFIG_SHELL:-/bin/sh}" "$tests" --in-tree "$KROC_BUILD_ROOT"
+# WASM32_OCCAM_MODE: an option of the tests that says how the programs are
+# built (wasm32-occam-direct.test and the others beside this file set it).
+# shellcheck disable=SC2086
+exec "${CONFIG_SHELL:-/bin/sh}" "$tests" --in-tree "$KROC_BUILD_ROOT" $WASM32_OCCAM_MODE

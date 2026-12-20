@@ -50,6 +50,18 @@ that native back end.
 options:
   --in-tree DIR    use the build tree DIR (its bin/occbuild and bin/razor,
                    its course library and its host program for node)
+  --direct         the translator writes the WebAssembly itself, instead of
+                   C for the C compiler ("razor --direct")
+  --fp-calls       --direct, with every floating-point instruction as a call
+                   of the run-time system ("tranx86 --wasm-fp-calls"): what
+                   the translator falls back on when it does not know the
+                   type of an operand, which programs seldom make it do
+  --link-image     --direct, and the programs are linked by Razor's own
+                   linker with an image that this makes ("razor --image",
+                   "razor --link-image").  Tests with C code of their own
+                   are left out: that linker does not link it.  The
+                   libraries must have been built with RAZOR_WASM_DIRECT=1;
+                   if they were not, nothing is run and the status is 77.
   --list           print the names of the tests and stop
   --keep           keep the build directory (its name is printed)
   --help           this text
@@ -76,6 +88,9 @@ intree=
 keep=no
 list=no
 names=
+direct=no
+image=no
+x_ropts=
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--in-tree)
@@ -87,6 +102,17 @@ while [ $# -gt 0 ]; do
 		;;
 	--keep)
 		keep=yes
+		;;
+	--direct)
+		direct=yes
+		;;
+	--fp-calls)
+		direct=yes
+		x_ropts="--octran-opts=--wasm-fp-calls"
+		;;
+	--link-image)
+		direct=yes
+		image=yes
 		;;
 	--help)
 		usage
@@ -126,12 +152,32 @@ fi
 : "${OCCBUILD:=occbuild --toolchain=kroc}"
 : "${RAZOR:=razor}"
 : "${RUN_LIMIT:=60}"
+if [ $direct = yes ]; then
+	RAZOR_WASM_DIRECT=1
+	export RAZOR_WASM_DIRECT
+fi
 
 if [ -n "$BUILD_DIR" ]; then
 	mkdir -p "$BUILD_DIR" || exit 2
 	build=$(cd "$BUILD_DIR" && pwd)
 else
 	build=$(mktemp -d "${TMPDIR:-/tmp}/wasm32-occam.XXXXXX") || exit 2
+fi
+
+if [ $image = yes ]; then
+	# shellcheck disable=SC2086
+	if ! $RAZOR --image -o "$build/razor-image.wasm" > "$build/image.log" 2>&1; then
+		if grep -q 'was compiled through C' "$build/image.log"; then
+			echo "the libraries were compiled through C: linking with an image needs a build with RAZOR_WASM_DIRECT=1"
+			rm -rf "$build"
+			exit 77
+		fi
+		echo "the image was not made:"
+		sed 's/^/    /' "$build/image.log"
+		exit 1
+	fi
+	RAZOR_WASM_IMAGE=$build/razor-image.wasm
+	export RAZOR_WASM_IMAGE
 fi
 
 run_limited ()
@@ -160,6 +206,8 @@ one_test ()
 	t_copts=$(field 3 "$1")
 	t_ropts=$(field 4 "$1")
 	t_inputs=$(field 5 "$1")
+	t_ropts="$t_ropts${x_ropts:+ $x_ropts}"
+	t_ropts=${t_ropts# }
 	t_dir=$build/$t_name
 	rm -rf "$t_dir"
 	mkdir -p "$t_dir" || return 1
@@ -186,7 +234,14 @@ one_test ()
 		esac
 	done
 	# shellcheck disable=SC2086
-	$OCCBUILD ${t_copts:+--occ21-opts "$t_copts"} ${t_ropts:+--razor-opts "$t_ropts"} --program "$t_prog.occ" $t_objs >> build.log 2>&1 || { echo "$t_name: not built (see $t_dir/build.log)"; return 1; }
+	$OCCBUILD ${t_copts:+--occ21-opts "$t_copts"} ${t_ropts:+--razor-opts "$t_ropts"} --program "$t_prog.occ" $t_objs >> build.log 2>&1 || {
+		if grep -q 'which is an object file of a C compiler' build.log; then
+			# the image's linker and a library that was compiled through C
+			return 77
+		fi
+		echo "$t_name: not built (see $t_dir/build.log)"
+		return 1
+	}
 	if grep -v '^Warning-occ21' build.log | grep -v '^[^ :]*: warning: disabling run-time checks$' | grep -i 'warning' > diagnostics.txt; then
 		echo "$t_name: the build printed $(grep -c '' diagnostics.txt) diagnostics (see $t_dir/diagnostics.txt)"
 		return 1
@@ -223,6 +278,8 @@ one_test ()
 
 passed=0
 failed=0
+skipped=0
+viac=no
 failures=
 tab=$(printf '\t')
 while IFS= read -r line; do
@@ -241,14 +298,36 @@ while IFS= read -r line; do
 			;;
 		esac
 	fi
-	if (one_test "$line") < /dev/null; then
+	if [ $image = yes ]; then
+		case " $(field 2 "$line") " in
+		*.c" "*)
+			skipped=$((skipped + 1))
+			echo "$name: left out (it has C code of its own)"
+			continue
+			;;
+		esac
+	fi
+	(one_test "$line") < /dev/null
+	case $? in
+	0)
 		passed=$((passed + 1))
 		echo "$name: ok"
-	else
+		;;
+	77)
+		viac=yes
+		break
+		;;
+	*)
 		failed=$((failed + 1))
 		failures="$failures $name"
-	fi
+		;;
+	esac
 done < "$here/TESTS"
+if [ $viac = yes ]; then
+	echo "the libraries were compiled through C: linking with an image needs a build with RAZOR_WASM_DIRECT=1"
+	rm -rf "$build"
+	exit 77
+fi
 
 if [ $keep = yes ] || [ -n "$BUILD_DIR" ]; then
 	echo "build directory: $build"
